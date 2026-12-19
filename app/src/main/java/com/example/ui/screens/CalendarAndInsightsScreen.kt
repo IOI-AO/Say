@@ -1,0 +1,405 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.local.CalendarEventEntity
+import com.example.data.local.DailyReflectionEntity
+import com.example.data.local.FailureReason
+import com.example.data.local.SleepLogEntity
+import com.example.data.repository.DailyOverviewStats
+import com.example.data.repository.DayStatusColor
+import com.example.ui.components.ChartPoint
+import com.example.ui.components.SayLineChart
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.SayAmberGold
+import com.example.ui.theme.SayCrimson
+import com.example.ui.theme.SayEmerald
+import com.example.ui.theme.SayOlivePrimary
+import com.example.ui.theme.SayYellowModerate
+import com.example.util.DateUtils
+
+@Composable
+fun CalendarAndInsightsScreen(
+    selectedDateIso: String,
+    calendarYear: Int,
+    calendarMonthZeroBased: Int,
+    monthStats: Map<String, DailyOverviewStats>,
+    last14DaysStats: List<DailyOverviewStats>,
+    allEvents: List<CalendarEventEntity>,
+    recentSleepLogs: List<SleepLogEntity>,
+    allReflections: List<DailyReflectionEntity>,
+    onSelectDate: (String) -> Unit,
+    onChangeMonth: (Int) -> Unit,
+    onAddEvent: (dateIso: String, title: String, timeLabel: String, category: String, notes: String) -> Unit,
+    onDeleteEvent: (Long) -> Unit,
+    onTogglePinPlaybook: (dateIso: String, pinned: Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var activeTab by remember { mutableIntStateOf(0) } // 0=Calendar, 1=Analytics, 2=Playbook Archive
+    var calendarMode by remember { mutableIntStateOf(0) } // 0=Monthly, 1=Weekly, 2=Agenda
+    var playbookSearch by remember { mutableStateOf("") }
+    var showAddEventDialog by remember { mutableStateOf(false) }
+
+    val monthDates = remember(calendarYear, calendarMonthZeroBased) { DateUtils.monthDates(calendarYear, calendarMonthZeroBased) }
+    val startOffset = remember(calendarYear, calendarMonthZeroBased) { DateUtils.firstWeekdayOffsetSaturdayStart(calendarYear, calendarMonthZeroBased) }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                val tabs = listOf("Calendar", "Analytics", "Playbook")
+                tabs.forEachIndexed { idx, label ->
+                    SegmentedButton(
+                        selected = activeTab == idx,
+                        onClick = { activeTab = idx },
+                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = tabs.size)
+                    ) { Text(label, maxLines = 1, fontSize = 12.sp) }
+                }
+            }
+        }
+
+        when (activeTab) {
+            0 -> {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = { onChangeMonth(-1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Prev month") }
+                                    Text(DateUtils.monthYearTitle(calendarYear, calendarMonthZeroBased), style = MaterialTheme.typography.titleMedium)
+                                    IconButton(onClick = { onChangeMonth(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next month") }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("Monthly", "Weekly", "Agenda").forEachIndexed { i, label ->
+                                    FilterChip(selected = calendarMode == i, onClick = { calendarMode = i }, label = { Text(label) })
+                                }
+                            }
+
+                            when (calendarMode) {
+                                1 -> {
+                                    val weekDates = DateUtils.lastNDates(7, selectedDateIso)
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(weekDates) { d ->
+                                            val stat = monthStats[d]
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = statusBgColor(stat?.statusColor ?: DayStatusColor.EMPTY),
+                                                border = if (d == selectedDateIso) BorderStroke(2.dp, SayAmberGold) else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                                modifier = Modifier.width(60.dp).clickable { onSelectDate(d) }
+                                            ) {
+                                                Column(modifier = Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                                    Text(DateUtils.shortDayLabel(d), style = MaterialTheme.typography.labelSmall)
+                                                    Text("${stat?.productivityPercent ?: 0}%", style = MaterialTheme.typography.labelSmall, color = SayOlivePrimary)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                2 -> {
+                                    val agendaEvents = allEvents.sortedBy { it.dateIso }
+                                    if (agendaEvents.isEmpty()) {
+                                        Text("No upcoming agenda events.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    } else {
+                                        agendaEvents.forEach { ev ->
+                                            Text("• ${ev.dateIso} (${ev.timeLabel}): ${ev.title} [${ev.category}]", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
+                                else -> {
+                                    Row(modifier = Modifier.fillMaxWidth()) {
+                                        listOf("Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri").forEach { wd ->
+                                            Text(wd, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                                        }
+                                    }
+                                    val cells: List<String?> = List(startOffset) { null } + monthDates
+                                    cells.chunked(7).forEach { row ->
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            for (i in 0 until 7) {
+                                                val dateIso = row.getOrNull(i)
+                                                if (dateIso == null) {
+                                                    Spacer(modifier = Modifier.weight(1f).aspectRatio(1f))
+                                                } else {
+                                                    val stat = monthStats[dateIso]
+                                                    val isSel = dateIso == selectedDateIso
+                                                    val hasEvent = allEvents.any { it.dateIso == dateIso }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .weight(1f).aspectRatio(1f)
+                                                            .clip(RoundedCornerShape(10.dp))
+                                                            .background(statusBgColor(stat?.statusColor ?: DayStatusColor.EMPTY))
+                                                            .border(if (isSel) 2.dp else 1.dp, if (isSel) SayAmberGold else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                                            .clickable { onSelectDate(dateIso) },
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                            Text(DateUtils.dayOfMonthNumber(dateIso).toString(), fontFamily = JetBrainsMonoFontFamily, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal, fontSize = 12.sp)
+                                                            if (hasEvent) Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(SayAmberGold))
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                LegendDot(SayEmerald, "Complete")
+                                LegendDot(SayYellowModerate, "Moderate")
+                                LegendDot(SayCrimson, "Missed")
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column {
+                            Text("One-Time Events (→ Tier 2 Important)", style = MaterialTheme.typography.titleMedium)
+                            Text("Selected: $selectedDateIso", style = MaterialTheme.typography.bodySmall, color = SayAmberGold)
+                        }
+                        Button(onClick = { showAddEventDialog = true }, modifier = Modifier.testTag("add_calendar_event_button")) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Add")
+                        }
+                    }
+                }
+                if (allEvents.isEmpty()) {
+                    item {
+                        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
+                            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Event, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text("Add exams, deadlines, or appointments here to inject into Tier 2 without altering your recurring template.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                } else {
+                    items(allEvents, key = { it.id }) { ev ->
+                        Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
+                            Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(ev.title, style = MaterialTheme.typography.titleSmall)
+                                    Text("${ev.dateIso} • ${ev.timeLabel} • ${ev.category}", style = MaterialTheme.typography.bodySmall, color = SayAmberGold)
+                                }
+                                IconButton(onClick = { onDeleteEvent(ev.id) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete event (preserves completed log)") }
+                            }
+                        }
+                    }
+                }
+            }
+
+            1 -> {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Insights, contentDescription = null, tint = SayOlivePrimary)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("14-Day Weighted Productivity", style = MaterialTheme.typography.titleMedium)
+                            }
+                            Text("Formula: Tier 1 (3×), Tier 2 (2×), Tier 3 (1×). Exempt/Fatigued excluded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val pts = last14DaysStats.filter { it.totalTasks > 0 }.map { ChartPoint(DateUtils.shortDayLabel(it.dateIso), it.productivityPercent.toFloat()) }
+                            SayLineChart(pts, SayOlivePrimary, "%", "Complete tasks to populate your weighted trend graph.")
+                        }
+                    }
+                }
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Health Metrics History (Sleep • Hydration • Steps)", style = MaterialTheme.typography.titleMedium)
+                            if (recentSleepLogs.isEmpty()) {
+                                Text("Log sleep, hydration, or steps on Today's dashboard to build streaks.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                recentSleepLogs.forEach { log ->
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("${log.dateIso} • ${log.hydrationMl}ml • ${log.steps} steps", style = MaterialTheme.typography.bodySmall)
+                                        Text(DateUtils.formatDurationHoursMins(log.durationMinutes), fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = SayAmberGold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = SayAmberGold.copy(alpha = 0.12f)), border = BorderStroke(1.dp, SayAmberGold.copy(alpha = 0.45f)), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Playbook & Adjustments Archive • دليل التعديلات", style = MaterialTheme.typography.titleMedium, color = SayAmberGold)
+                            Text("Searchable archive of root causes and next-day adjustments extracted from your nightly 4-point reflections.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                item {
+                    OutlinedTextField(
+                        value = playbookSearch,
+                        onValueChange = { playbookSearch = it },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        label = { Text("Search adjustments or root causes") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                val filtered = allReflections.filter {
+                    it.singleAdjustment.isNotBlank() &&
+                        (playbookSearch.isBlank() ||
+                            it.singleAdjustment.contains(playbookSearch, ignoreCase = true) ||
+                            it.failureReason.contains(playbookSearch, ignoreCase = true) ||
+                            it.missedSummary.contains(playbookSearch, ignoreCase = true))
+                }
+                if (filtered.isEmpty()) {
+                    item {
+                        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
+                            Text("No matching Playbook entries yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+                        }
+                    }
+                } else {
+                    items(filtered, key = { it.dateIso }) { ref ->
+                        val reason = FailureReason.entries.firstOrNull { it.name == ref.failureReason } ?: FailureReason.NONE
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, if (ref.pinnedToPlaybook) SayAmberGold.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outline), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("${ref.dateIso} • ${reason.englishLabel}", style = MaterialTheme.typography.labelSmall, color = SayAmberGold)
+                                    IconButton(onClick = { onTogglePinPlaybook(ref.dateIso, !ref.pinnedToPlaybook) }) {
+                                        Icon(if (ref.pinnedToPlaybook) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, contentDescription = "Pin entry", tint = if (ref.pinnedToPlaybook) SayAmberGold else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                Text(ref.singleAdjustment, style = MaterialTheme.typography.titleSmall)
+                                if (ref.missedSummary.isNotBlank()) {
+                                    Text("Missed: ${ref.missedSummary}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddEventDialog) {
+        AddCalendarEventDialogV6(selectedDateIso, onDismiss = { showAddEventDialog = false }) { date, title, time, cat, notes ->
+            onAddEvent(date, title, time, cat, notes)
+            showAddEventDialog = false
+        }
+    }
+}
+
+@Composable
+private fun statusBgColor(status: DayStatusColor): Color = when (status) {
+    DayStatusColor.COMPLETE -> SayEmerald.copy(alpha = 0.25f)
+    DayStatusColor.MODERATE -> SayYellowModerate.copy(alpha = 0.24f)
+    DayStatusColor.MISSED -> SayCrimson.copy(alpha = 0.24f)
+    DayStatusColor.EMPTY -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(color))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun AddCalendarEventDialogV6(defaultDateIso: String, onDismiss: () -> Unit, onSave: (String, String, String, String, String) -> Unit) {
+    var dateIso by remember { mutableStateOf(defaultDateIso) }
+    var title by remember { mutableStateOf("") }
+    var timeLabel by remember { mutableStateOf("8:00 PM") }
+    var category by remember { mutableStateOf("DEADLINE") }
+    var notes by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("New One-Time Event") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = dateIso, onValueChange = { dateIso = it }, label = { Text("Date (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Event title (e.g., Exam / Meeting / Match)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = timeLabel, onValueChange = { timeLabel = it }, label = { Text("Time") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("DEADLINE", "EXAM", "MEDICAL").forEach { cat ->
+                        FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat) })
+                    }
+                }
+                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = { Button(onClick = { onSave(dateIso, title, timeLabel, category, notes) }, enabled = title.isNotBlank() && dateIso.length == 10) { Text("Save to Tier 2") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}

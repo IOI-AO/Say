@@ -1,0 +1,6 @@
+{
+  "name": "سَعْي | Sa'y",
+  "description": "A distraction-free Grade 12 personal life-operating system with a 4-tier task engine, smart focus app blocker, dynamic gym AI analytics, Asyut prayer sync & Dhuhr lock, and reflective review hub.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
