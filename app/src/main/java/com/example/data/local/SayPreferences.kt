@@ -15,11 +15,11 @@ private val Context.sayDataStore by preferencesDataStore(name = "say_preferences
 data class SaySettingsState(
     val darkMode: Boolean = true,
     val onboardingCompleted: Boolean = false,
-    val selectedCityId: String = "cairo",
+    val selectedCityId: String = "asyut",
     val prayerLockMinutes: Int = 18,
     val focusPrayerPolicy: FocusPrayerPolicy = FocusPrayerPolicy.PAUSE_FOCUS,
     val adhanAudioUri: String? = null,
-    val adhanDisplayName: String = "Built-in Serene Chime",
+    val adhanDisplayName: String = "نغمة التنبيه الهادئة الافتراضية",
     val notificationsEnabled: Boolean = true,
     val focusPresetMinutes: Int = 90,
     val rewardOptions: Set<String> = DEFAULT_REWARDS,
@@ -30,9 +30,9 @@ data class SaySettingsState(
 ) {
     companion object {
         val DEFAULT_REWARDS = setOf(
-            "Gaming / Leisure",
-            "Video / Podcast",
-            "Family & Rest"
+            "ألعاب / ترفيه",
+            "فيديو / بودكاست",
+            "راحة وجلسة عائلية"
         )
         val DEFAULT_BLOCKED_PACKAGES = setOf(
             "com.zhiliaoapp.musically",
@@ -70,12 +70,12 @@ class SayPreferences(private val context: Context) {
         SaySettingsState(
             darkMode = prefs[Keys.DARK_MODE] ?: true,
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
-            selectedCityId = prefs[Keys.SELECTED_CITY_ID] ?: "cairo",
+            selectedCityId = prefs[Keys.SELECTED_CITY_ID] ?: "asyut",
             prayerLockMinutes = (prefs[Keys.PRAYER_LOCK_MINUTES] ?: 18).coerceIn(10, 30),
             focusPrayerPolicy = FocusPrayerPolicy.entries.firstOrNull { it.name == policyRaw }
                 ?: FocusPrayerPolicy.PAUSE_FOCUS,
             adhanAudioUri = prefs[Keys.ADHAN_URI],
-            adhanDisplayName = prefs[Keys.ADHAN_NAME] ?: "Built-in Serene Chime",
+            adhanDisplayName = prefs[Keys.ADHAN_NAME] ?: "نغمة التنبيه الهادئة الافتراضية",
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
             focusPresetMinutes = prefs[Keys.FOCUS_PRESET_MINUTES] ?: 90,
             rewardOptions = prefs[Keys.REWARD_OPTIONS]?.takeIf { it.isNotEmpty() } ?: SaySettingsState.DEFAULT_REWARDS,

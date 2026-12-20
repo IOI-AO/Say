@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
@@ -33,12 +35,14 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -63,6 +67,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -92,7 +97,8 @@ fun CoachAndScheduleScreen(
     onToggleDarkMode: (Boolean) -> Unit,
     onToggleNotifications: (Boolean) -> Unit,
     onUpdateDayConfig: (DayConfigEntity) -> Unit,
-    onAddTemplateTask: (dayOfWeek: Int, tier: TaskTier, title: String, subtitle: String) -> Unit,
+    onAddTemplateTask: (dayOfWeek: Int, tier: TaskTier, title: String, subtitle: String, applyEveryDay: Boolean, targetMinutes: Int) -> Unit,
+    onSyncTemplateToToday: () -> Unit = {},
     onDeleteTemplateTask: (Long) -> Unit,
     onResetWeeklyTemplate: () -> Unit,
     onExportData: () -> Unit,
@@ -100,10 +106,11 @@ fun CoachAndScheduleScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var activeTab by remember { mutableIntStateOf(0) } // 0=AI Coach, 1=Weekly Engine, 2=Alerts & Data
+    var activeTab by remember { mutableIntStateOf(0) } // 0=المساعد الذكي, 1=جدولي الأسبوعي, 2=التنبيهات والبيانات
     var chatInput by remember { mutableStateOf("") }
     var selectedDow by remember { mutableIntStateOf(6) }
     var showAddTemplateDialog by remember { mutableStateOf(false) }
+    var showClearScheduleConfirm by remember { mutableStateOf(false) }
     var showWipeConfirm by remember { mutableStateOf(false) }
 
     var hasNotifPermission by remember {
@@ -124,7 +131,7 @@ fun CoachAndScheduleScreen(
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            listOf("AI Coach", "Cycle & Engine", "Alerts & Data").forEachIndexed { idx, label ->
+            listOf("المساعد الذكي", "جدولي الأسبوعي", "التنبيهات والبيانات").forEachIndexed { idx, label ->
                 SegmentedButton(
                     selected = activeTab == idx,
                     onClick = { activeTab = idx },
@@ -143,14 +150,20 @@ fun CoachAndScheduleScreen(
                     ) {
                         item { FirebasePlaceholderBanner() }
                         item {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
                                     items(
                                         listOf(
-                                            "Weighted productivity summary",
-                                            "Sleep, hydration & steps check",
-                                            "Review Playbook adjustments",
-                                            "Next-cycle rebuild proposal"
+                                            "أبدأ بإيه دلوقتي؟",
+                                            "إمتى الأذان الجاي؟",
+                                            "حلّل المشي والجري",
+                                            "تحليل النوم والمياه والخطوات",
+                                            "تقرير الإنتاجية والأسبوع",
+                                            "ليه بفوّت مهام؟"
                                         )
                                     ) { quick ->
                                         AssistChip(
@@ -160,7 +173,7 @@ fun CoachAndScheduleScreen(
                                         )
                                     }
                                 }
-                                IconButton(onClick = onClearAiHistory) { Icon(Icons.Default.DeleteOutline, contentDescription = "Clear thread") }
+                                IconButton(onClick = onClearAiHistory) { Icon(Icons.Default.DeleteOutline, contentDescription = "مسح المحادثة") }
                             }
                         }
                         items(chatMessages, key = { it.id }) { msg ->
@@ -172,7 +185,7 @@ fun CoachAndScheduleScreen(
                                     shape = RoundedCornerShape(16.dp),
                                     color = if (msg.isUser) SayOlivePrimary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surface,
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                    modifier = Modifier.fillMaxWidth(0.88f)
+                                    modifier = Modifier.fillMaxWidth(0.90f)
                                 ) {
                                     Text(msg.content, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
                                 }
@@ -184,7 +197,7 @@ fun CoachAndScheduleScreen(
                         OutlinedTextField(
                             value = chatInput,
                             onValueChange = { chatInput = it },
-                            placeholder = { Text("Ask Sa'y Analytics Companion...") },
+                            placeholder = { Text("اسأل مساعد سَعْي الذكي...") },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -193,13 +206,13 @@ fun CoachAndScheduleScreen(
                             onClick = { onAskCompanion(chatInput); chatInput = "" },
                             enabled = chatInput.isNotBlank() && !chatLoading,
                             modifier = Modifier.size(48.dp).testTag("send_ai_chat_button")
-                        ) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send prompt", tint = SayAmberGold) }
+                        ) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "إرسال", tint = SayAmberGold) }
                     }
                 }
             }
 
             1 -> {
-                val orderedDays = listOf(6 to "Sat", 7 to "Sun", 1 to "Mon", 2 to "Tue", 3 to "Wed", 4 to "Thu", 5 to "Fri")
+                val orderedDays = listOf(6 to "سبت", 7 to "أحد", 1 to "إثنين", 2 to "ثلاثاء", 3 to "أربعاء", 4 to "خميس", 5 to "جمعة")
                 val selectedConfig = dayConfigs.firstOrNull { it.dayOfWeek == selectedDow }
                 val dayTasks = templateTasks.filter { it.dayOfWeek == selectedDow }
                 LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -207,13 +220,28 @@ fun CoachAndScheduleScreen(
                         Card(colors = CardDefaults.cardColors(containerColor = SayOlivePrimary.copy(alpha = 0.12f)), border = BorderStroke(1.dp, SayOlivePrimary.copy(alpha = 0.4f)), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
-                                    text = activeTemplate?.let { "Active Cycle v${it.version}: ${it.title} (Locked until ${it.lockedUntilIso})" } ?: "Active Weekly Template",
+                                    text = activeTemplate?.let { "جدولك الحالي (نسخة ${it.version}): ${it.title}" } ?: "ابني جدولك الأسبوعي من الصفر",
                                     style = MaterialTheme.typography.titleSmall
                                 )
-                                Text("Structural edits apply cleanly via the Controlled Rebuild / Next-Cycle Compiler.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    "تقدر تكتب جدولك كامل نصياً في المنشئ الذكي، أو تضيف مهامك يوم بيوم من تحت وتطبقها على اليوم.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick = onOpenOnboarding, modifier = Modifier.weight(1f)) { Text("Rebuild Cycle / Import") }
-                                    OutlinedButton(onClick = onResetWeeklyTemplate) { Icon(Icons.Default.RestartAlt, contentDescription = "Reset") }
+                                    Button(onClick = onOpenOnboarding, modifier = Modifier.weight(1f)) {
+                                        Text("كتابة / بناء الجدول", maxLines = 1, fontSize = 12.sp)
+                                    }
+                                    OutlinedButton(onClick = { showClearScheduleConfirm = true }) {
+                                        Icon(Icons.Default.RestartAlt, contentDescription = "مسح الجدول والبدء من الصفر")
+                                    }
+                                }
+                                if (templateTasks.isNotEmpty()) {
+                                    OutlinedButton(onClick = onSyncTemplateToToday, modifier = Modifier.fillMaxWidth()) {
+                                        Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("تطبيق مهام الجدول على اليوم")
+                                    }
                                 }
                             }
                         }
@@ -229,32 +257,59 @@ fun CoachAndScheduleScreen(
                         item {
                             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(selectedConfig.labelEn, style = MaterialTheme.typography.titleSmall)
+                                    Text(selectedConfig.labelAr.ifBlank { selectedConfig.labelEn }, style = MaterialTheme.typography.titleSmall)
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text("Designated Workout Day", style = MaterialTheme.typography.bodySmall)
+                                        Text("يوم تمرين / رياضة", style = MaterialTheme.typography.bodySmall)
                                         Switch(checked = selectedConfig.isWorkoutDay, onCheckedChange = { onUpdateDayConfig(selectedConfig.copy(isWorkoutDay = it)) })
                                     }
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text("Core Commitment Day (Work/School/Shift)", style = MaterialTheme.typography.bodySmall)
+                                        Text("يوم التزام أساسي (دراسة / عمل)", style = MaterialTheme.typography.bodySmall)
                                         Switch(checked = selectedConfig.isCommitmentDay, onCheckedChange = { onUpdateDayConfig(selectedConfig.copy(isCommitmentDay = it)) })
                                     }
                                     OutlinedButton(onClick = { showAddTemplateDialog = true }, modifier = Modifier.fillMaxWidth()) {
-                                        Icon(Icons.Default.Add, contentDescription = null); Spacer(modifier = Modifier.width(6.dp)); Text("Add Template Slot")
+                                        Icon(Icons.Default.Add, contentDescription = null)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("إضافة مهمة للجدول")
                                     }
                                 }
                             }
                         }
                     }
-                    items(dayTasks, key = { it.id }) { tpl ->
-                        val tier = TaskTier.entries.firstOrNull { it.name == tpl.tier } ?: TaskTier.IMPORTANT
-                        Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
-                            Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("${tier.englishTitle} • ${tpl.title}", style = MaterialTheme.typography.titleSmall)
-                                    if (tpl.subtitle.isNotBlank()) Text(tpl.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                if (tier != TaskTier.CRITICAL) {
-                                    IconButton(onClick = { onDeleteTemplateTask(tpl.id) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete slot") }
+                    if (dayTasks.isEmpty()) {
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    "اليوم ده فاضي — اضغط «إضافة مهمة للجدول» أو «كتابة / بناء الجدول» عشان ترتب يومك على مزاجك.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(14.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        items(dayTasks, key = { it.id }) { tpl ->
+                            val tier = TaskTier.entries.firstOrNull { it.name == tpl.tier } ?: TaskTier.IMPORTANT
+                            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
+                                Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("${tier.arabicTitle} • ${tpl.title}", style = MaterialTheme.typography.titleSmall)
+                                        val meta = buildString {
+                                            if (tpl.subtitle.isNotBlank()) append(tpl.subtitle)
+                                            if (tpl.targetMinutes > 0) {
+                                                if (isNotEmpty()) append(" • ")
+                                                append("${tpl.targetMinutes} دقيقة")
+                                            }
+                                        }
+                                        if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    IconButton(onClick = { onDeleteTemplateTask(tpl.id) }) {
+                                        Icon(Icons.Default.DeleteOutline, contentDescription = "حذف المهمة من الجدول")
+                                    }
                                 }
                             }
                         }
@@ -269,16 +324,16 @@ fun CoachAndScheduleScreen(
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.DarkMode, contentDescription = null, tint = SayAmberGold); Spacer(modifier = Modifier.width(8.dp)); Text("Dark-First UI") }
+                                    Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.DarkMode, contentDescription = null, tint = SayAmberGold); Spacer(modifier = Modifier.width(8.dp)); Text("الوضع الداكن") }
                                     Switch(checked = settings.darkMode, onCheckedChange = onToggleDarkMode)
                                 }
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = SayOlivePrimary); Spacer(modifier = Modifier.width(8.dp)); Text("Scheduled Local Alerts") }
+                                    Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = SayOlivePrimary); Spacer(modifier = Modifier.width(8.dp)); Text("التنبيهات التلقائية (الأذان والروتين)") }
                                     Switch(checked = settings.notificationsEnabled, onCheckedChange = onToggleNotifications)
                                 }
                                 if (!hasNotifPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     Button(onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }, modifier = Modifier.fillMaxWidth()) {
-                                        Text("Allow Notifications")
+                                        Text("السماح بالإشعارات")
                                     }
                                 }
                                 OutlinedButton(
@@ -289,22 +344,21 @@ fun CoachAndScheduleScreen(
                                 ) {
                                     Icon(Icons.Default.BatteryChargingFull, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Battery Exemption Guide (Reliable Alarms)")
+                                    Text("إعدادات البطارية (لضمان دقة الأذان)")
                                 }
                             }
                         }
                     }
 
-                    // Privacy & Data Export / Wipe (NFR Security & Privacy)
                     item {
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Privacy & Data Portability", style = MaterialTheme.typography.titleMedium)
+                                Text("الخصوصية وإدارة البيانات", style = MaterialTheme.typography.titleMedium)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(onClick = onExportData, modifier = Modifier.weight(1f).testTag("export_data_button")) {
                                         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Export JSON")
+                                        Text("تصدير نسخة")
                                     }
                                     Button(
                                         onClick = { showWipeConfirm = true },
@@ -313,14 +367,14 @@ fun CoachAndScheduleScreen(
                                     ) {
                                         Icon(Icons.Default.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Delete All")
+                                        Text("مسح الكل")
                                     }
                                 }
                             }
                         }
                     }
 
-                    item { Text("Notification Engine Schedule", style = MaterialTheme.typography.titleMedium) }
+                    item { Text("جدول التنبيهات المفعّل (تحديث تلقائي)", style = MaterialTheme.typography.titleMedium) }
                     items(alertCatalog, key = { it.id }) { alert ->
                         Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
                             Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -339,46 +393,89 @@ fun CoachAndScheduleScreen(
     }
 
     if (showAddTemplateDialog) {
-        AddTemplateSlotDialogV6(onDismiss = { showAddTemplateDialog = false }) { tier, title, sub ->
-            onAddTemplateTask(selectedDow, tier, title, sub)
+        AddTemplateSlotDialogV6(onDismiss = { showAddTemplateDialog = false }) { tier, title, sub, everyDay, mins ->
+            onAddTemplateTask(selectedDow, tier, title, sub, everyDay, mins)
             showAddTemplateDialog = false
         }
+    }
+
+    if (showClearScheduleConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearScheduleConfirm = false },
+            title = { Text("مسح الجدول والبدء من الصفر؟") },
+            text = { Text("سيتم مسح كل مهام الجدول الأسبوعي الحالي عشان تبني جدولك الجديد بحرية.") },
+            confirmButton = {
+                Button(
+                    onClick = { showClearScheduleConfirm = false; onResetWeeklyTemplate() },
+                    colors = ButtonDefaults.buttonColors(containerColor = SayCrimson)
+                ) { Text("مسح الجدول") }
+            },
+            dismissButton = { TextButton(onClick = { showClearScheduleConfirm = false }) { Text("إلغاء") } }
+        )
     }
 
     if (showWipeConfirm) {
         AlertDialog(
             onDismissRequest = { showWipeConfirm = false },
-            title = { Text("Delete All Local Data?") },
-            text = { Text("This clears all tasks, workout logs, reflections, and preferences on this device.") },
+            title = { Text("مسح جميع البيانات المحلية؟") },
+            text = { Text("سيتم حذف جميع المهام وسجلات التمرين والمشي والمراجعات والإعدادات من هذا الجهاز.") },
             confirmButton = {
                 Button(
                     onClick = { showWipeConfirm = false; onWipeAllData() },
                     colors = ButtonDefaults.buttonColors(containerColor = SayCrimson)
-                ) { Text("Delete Everything") }
+                ) { Text("مسح الكل") }
             },
-            dismissButton = { TextButton(onClick = { showWipeConfirm = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showWipeConfirm = false }) { Text("إلغاء") } }
         )
     }
 }
 
 @Composable
-private fun AddTemplateSlotDialogV6(onDismiss: () -> Unit, onSave: (TaskTier, String, String) -> Unit) {
-    var tier by remember { mutableStateOf(TaskTier.IMPORTANT) }
+private fun AddTemplateSlotDialogV6(
+    onDismiss: () -> Unit,
+    onSave: (TaskTier, String, String, Boolean, Int) -> Unit
+) {
+    var tier by remember { mutableStateOf(TaskTier.CRITICAL) }
     var title by remember { mutableStateOf("") }
     var subtitle by remember { mutableStateOf("") }
+    var minutesText by remember { mutableStateOf("") }
+    var applyEveryDay by remember { mutableStateOf(false) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Weekly Template Slot") },
+        title = { Text("إضافة مهمة للجدول الأسبوعي") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TaskTier.entries.forEach { t -> FilterChip(selected = tier == t, onClick = { tier = t }, label = { Text(t.englishTitle) }) }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(TaskTier.entries) { t ->
+                        FilterChip(selected = tier == t, onClick = { tier = t }, label = { Text(t.arabicTitle) })
+                    }
                 }
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = subtitle, onValueChange = { subtitle = it }, label = { Text("Details") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("اسم المهمة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = subtitle, onValueChange = { subtitle = it }, label = { Text("تفاصيل (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    value = minutesText,
+                    onValueChange = { minutesText = it.filter(Char::isDigit) },
+                    label = { Text("مدة التركيز بالدقائق (اختياري)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clickable { applyEveryDay = !applyEveryDay }
+                ) {
+                    Checkbox(checked = applyEveryDay, onCheckedChange = { applyEveryDay = it })
+                    Text("تكرار يومياً (كل أيام الأسبوع)", style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
-        confirmButton = { Button(onClick = { onSave(tier, title, subtitle) }, enabled = title.isNotBlank()) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        confirmButton = {
+            Button(
+                onClick = { onSave(tier, title, subtitle, applyEveryDay, minutesText.toIntOrNull() ?: 0) },
+                enabled = title.isNotBlank()
+            ) { Text("حفظ") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
     )
 }

@@ -33,7 +33,7 @@ class PrayerRepository {
 
     suspend fun getTodaySchedule(
         dateIso: String = DateUtils.todayIso(),
-        cityId: String = "cairo"
+        cityId: String = "asyut"
     ): DailyPrayerSchedule = withContext(Dispatchers.IO) {
         val city = SupportedPrayerCities.byId(cityId)
         val offline = AsyutPrayerCalculator.calculate(dateIso, city.id)
@@ -56,8 +56,9 @@ class PrayerRepository {
                     parseItem("Maghrib", "المغرب", timings.Maghrib),
                     parseItem("Isha", "العشاء", timings.Isha)
                 )
+                val syncedAt = DateUtils.formatTimestampShort(System.currentTimeMillis())
                 offline.copy(
-                    sourceLabel = "Aladhan Live Sync (${city.nameEn} • M${city.aladhanMethod})",
+                    sourceLabel = "مزامنة مباشرة تلقائية • ${city.nameAr} ($syncedAt)",
                     prayers = items
                 )
             } else {

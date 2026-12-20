@@ -63,8 +63,8 @@ fun OnboardingCompilerDialog(
     onPublishBlueprint: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var mode by remember { mutableIntStateOf(0) } // 0 = Starter Blueprint, 1 = Paste Schedule Text
-    var rawText by remember { mutableStateOf("Prayer on time (critical)\nDeep work session 90m\nHydration & vitamins\nWorkout 60m\nOptional reading 20m") }
+    var mode by remember { mutableIntStateOf(0) } // 0 = اكتب جدولي بنفسي, 1 = قوالب جاهزة اختيارية
+    var rawText by remember { mutableStateOf("") }
     var sleepHours by remember { mutableFloatStateOf(7.5f) }
 
     Dialog(
@@ -87,22 +87,18 @@ fun OnboardingCompilerDialog(
                     Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = SayAmberGold)
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Schedule Compiler • بناء الجدول", style = MaterialTheme.typography.titleLarge)
+                        Text("ابني جدولك من الصفر", style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = "Preview & validate conflicts before locking the active cycle.",
+                            text = "اكتب مهامك أو الصقها، وهنصنفها ونفحص التعارضات قبل اعتمادها.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    TextButton(onClick = onDismiss) { Text("Close") }
+                    TextButton(onClick = onDismiss) { Text("إغلاق") }
                 }
 
-                FirebasePlaceholderBanner(
-                    notice = "Local Compiler Mode — Deterministic conflict validator active (connect Firebase for LLM parsing)."
-                )
-
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    listOf("Starter Templates", "Paste Schedule").forEachIndexed { idx, label ->
+                    listOf("اكتب جدولي", "قوالب اختيارية").forEachIndexed { idx, label ->
                         SegmentedButton(
                             selected = mode == idx,
                             onClick = { mode = idx },
@@ -118,6 +114,39 @@ fun OnboardingCompilerDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (mode == 0) {
+                        item {
+                            OutlinedTextField(
+                                value = rawText,
+                                onValueChange = { rawText = it },
+                                label = { Text("اكتب كل مهمة في سطر") },
+                                placeholder = {
+                                    Text("مثال:\nالصلاة في وقتها (ضروري)\nمذاكرة 90 دقيقة (ضروري)\nتمرين جيم أو مشي على التراك\nقراءة 20 دقيقة (اختياري)")
+                                },
+                                minLines = 5,
+                                maxLines = 8,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("ساعات النوم المستهدفة", style = MaterialTheme.typography.bodySmall)
+                                Text("${"%.1f".format(sleepHours)} ساعة", style = MaterialTheme.typography.labelSmall, color = SayAmberGold)
+                            }
+                            Slider(
+                                value = sleepHours,
+                                onValueChange = { sleepHours = it },
+                                valueRange = 4.5f..10.0f
+                            )
+                            OutlinedButton(
+                                onClick = { onCompileRawText(rawText, sleepHours) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("تحليل ومعاينة الجدول")
+                            }
+                        }
+                    } else {
                         items(StarterProfile.entries) { profile ->
                             val selected = preview?.profileType == profile.id
                             Card(
@@ -140,7 +169,7 @@ fun OnboardingCompilerDialog(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text("${profile.titleEn} • ${profile.titleAr}", style = MaterialTheme.typography.titleSmall)
+                                        Text(profile.titleAr, style = MaterialTheme.typography.titleSmall)
                                         if (selected) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = SayOlivePrimary, modifier = Modifier.size(18.dp))
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
@@ -148,41 +177,11 @@ fun OnboardingCompilerDialog(
                                 }
                             }
                         }
-                    } else {
-                        item {
-                            OutlinedTextField(
-                                value = rawText,
-                                onValueChange = { rawText = it },
-                                label = { Text("Paste commitments (one per line)") },
-                                minLines = 4,
-                                maxLines = 7,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("Target sleep window", style = MaterialTheme.typography.bodySmall)
-                                Text("${"%.1f".format(sleepHours)} hrs", style = MaterialTheme.typography.labelSmall, color = SayAmberGold)
-                            }
-                            Slider(
-                                value = sleepHours,
-                                onValueChange = { sleepHours = it },
-                                valueRange = 4.5f..10.0f
-                            )
-                            OutlinedButton(
-                                onClick = { onCompileRawText(rawText, sleepHours) },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Validate & Preview Blueprint")
-                            }
-                        }
                     }
 
                     if (preview != null) {
                         item {
-                            Text("Validation Preview • ${preview.title}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text("معاينة: ${preview.title}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         }
                         items(preview.warnings) { w ->
                             val isWarn = w.severity == "WARNING"
@@ -207,10 +206,10 @@ fun OnboardingCompilerDialog(
                             }
                         }
                         val sampleDay = preview.templateTasks.filter { it.dayOfWeek == 1 }
-                        items(sampleDay.take(8)) { t ->
+                        items(sampleDay.take(10)) { t ->
                             val tier = TaskTier.entries.firstOrNull { it.name == t.tier } ?: TaskTier.IMPORTANT
                             Text(
-                                text = "• [${tier.englishTitle}] ${t.title}" + if (t.targetMinutes > 0) " (${t.targetMinutes}m)" else "",
+                                text = "• [${tier.arabicTitle}] ${t.title}" + if (t.targetMinutes > 0) " (${t.targetMinutes} د)" else "",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -220,7 +219,7 @@ fun OnboardingCompilerDialog(
 
                 Button(
                     onClick = onPublishBlueprint,
-                    enabled = preview != null,
+                    enabled = preview != null && preview.templateTasks.isNotEmpty(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
@@ -228,7 +227,7 @@ fun OnboardingCompilerDialog(
                 ) {
                     Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Publish & Lock Active Cycle")
+                    Text("اعتماد الجدول والبدء")
                 }
             }
         }

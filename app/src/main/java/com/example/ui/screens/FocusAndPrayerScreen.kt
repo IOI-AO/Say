@@ -75,12 +75,12 @@ import kotlin.math.roundToInt
 private data class DistractionCategoryApp(val pkg: String, val label: String)
 
 private val DISTRACTION_APPS = listOf(
-    DistractionCategoryApp("com.google.android.youtube", "Video Streaming"),
-    DistractionCategoryApp("com.instagram.android", "Photo & Social Feed"),
-    DistractionCategoryApp("com.zhiliaoapp.musically", "Short Video Feeds"),
-    DistractionCategoryApp("com.facebook.katana", "Social Networking"),
-    DistractionCategoryApp("com.twitter.android", "Microblogging / News"),
-    DistractionCategoryApp("com.snapchat.android", "Social Messaging")
+    DistractionCategoryApp("com.google.android.youtube", "تطبيقات الفيديو (يوتيوب)"),
+    DistractionCategoryApp("com.instagram.android", "انستجرام"),
+    DistractionCategoryApp("com.zhiliaoapp.musically", "الفيديوهات القصيرة (تيك توك)"),
+    DistractionCategoryApp("com.facebook.katana", "فيسبوك"),
+    DistractionCategoryApp("com.twitter.android", "إكس / الأخبار"),
+    DistractionCategoryApp("com.snapchat.android", "سناب شات")
 )
 
 @Composable
@@ -101,7 +101,7 @@ fun FocusAndPrayerScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var selectedSubject by remember { mutableStateOf("Deep Focus") }
+    var selectedSubject by remember { mutableStateOf("تركيز عميق") }
     var durationMinutes by remember { mutableIntStateOf(settings.focusPresetMinutes) }
     val hasUsageAccess = FocusStateHolder.hasUsageStatsPermission(context)
     val hasDndAccess = FocusStateHolder.hasDndPermission(context)
@@ -114,7 +114,7 @@ fun FocusAndPrayerScreen(
                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (_: Exception) {
             }
-            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "Custom Adhan Audio"
+            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "نغمة أذان مخصصة"
             onPickAdhanUri(uri.toString(), name)
         }
     }
@@ -124,7 +124,7 @@ fun FocusAndPrayerScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Focus Timer Card
+        // 1. مؤقت التركيز وحجب المشتتات
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -136,16 +136,16 @@ fun FocusAndPrayerScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Shield, contentDescription = null, tint = SayOlivePrimary)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Focus Timer & Distraction Shield", style = MaterialTheme.typography.titleLarge)
+                        Text("مؤقت التركيز وحجب المشتتات", style = MaterialTheme.typography.titleLarge)
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Deep Focus", "Study", "Pomodoro").forEach { subj ->
+                        listOf("تركيز عميق", "مذاكرة", "بومودورو").forEach { subj ->
                             FilterChip(
                                 selected = selectedSubject == subj,
                                 onClick = {
                                     selectedSubject = subj
-                                    if (subj == "Pomodoro") durationMinutes = 25
+                                    if (subj == "بومودورو") durationMinutes = 25
                                 },
                                 label = { Text(subj) }
                             )
@@ -157,9 +157,9 @@ fun FocusAndPrayerScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Session Duration", style = MaterialTheme.typography.bodyMedium)
+                        Text("مدة الجلسة", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            text = "$durationMinutes min",
+                            text = "$durationMinutes دقيقة",
                             fontFamily = JetBrainsMonoFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp,
@@ -173,8 +173,7 @@ fun FocusAndPrayerScreen(
                         valueRange = 25f..150f
                     )
 
-                    // Conflict Matrix Setting: Focus vs Prayer Lock
-                    Text("Focus vs. Prayer Lock Policy:", style = MaterialTheme.typography.labelLarge)
+                    Text("سياسة التعارض بين التركيز ووقت الصلاة:", style = MaterialTheme.typography.labelLarge)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(FocusPrayerPolicy.entries) { policy ->
                             FilterChip(
@@ -190,7 +189,7 @@ fun FocusAndPrayerScreen(
                             Icon(Icons.Default.Call, contentDescription = null, tint = SayEmerald, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Telephony Exception: Voice calls & emergency contacts remain unrestricted during all locks.",
+                                text = "استثناء المكالمات: المكالمات الهاتفية والطوارئ تفضل شغالة دايماً أثناء القفل.",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -202,13 +201,13 @@ fun FocusAndPrayerScreen(
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Start $selectedSubject ($durationMinutes min)")
+                        Text("ابدأ $selectedSubject ($durationMinutes دقيقة)")
                     }
                 }
             }
         }
 
-        // 2. Platform Disclosure & Blocked Categories (Appendix C)
+        // 2. الصلاحيات والتطبيقات المحجوبة
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -217,17 +216,17 @@ fun FocusAndPrayerScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Platform Restriction Permissions", style = MaterialTheme.typography.titleMedium)
+                    Text("صلاحيات الحجب والهدوء", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "Sa'y uses UsageStats & Call-Safe Do Not Disturb strictly while an active focus/prayer session runs — never collects personal app history.",
+                        text = "يستخدم التطبيق صلاحية معرفة الاستخدام ووضع عدم الإزعاج فقط وقت جلسة التركيز أو الصلاة لحمايتك من المشتتات، بدون جمع أي بيانات شخصية.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    PermissionActionRow("UsageStats Access (App Shield)", hasUsageAccess) { FocusStateHolder.openUsageAccessSettings(context) }
-                    PermissionActionRow("Do Not Disturb Policy (Call-Safe)", hasDndAccess) { FocusStateHolder.openDndAccessSettings(context) }
+                    PermissionActionRow("صلاحية استخدام التطبيقات (درع الحجب)", hasUsageAccess) { FocusStateHolder.openUsageAccessSettings(context) }
+                    PermissionActionRow("وضع عدم الإزعاج (مع استثناء المكالمات)", hasDndAccess) { FocusStateHolder.openDndAccessSettings(context) }
 
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text("Blocked App Categories:", style = MaterialTheme.typography.labelLarge)
+                    Text("التطبيقات المحجوبة أثناء التركيز:", style = MaterialTheme.typography.labelLarge)
                     DISTRACTION_APPS.forEach { app ->
                         val checked = app.pkg in settings.blockedPackages
                         Row(
@@ -242,7 +241,7 @@ fun FocusAndPrayerScreen(
             }
         }
 
-        // 3. Multi-City Prayer Times & Timed Lock
+        // 3. مواقيت الصلاة التلقائية (أسيوط افتراضياً)
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = SayDeepNavy),
@@ -262,26 +261,31 @@ fun FocusAndPrayerScreen(
                             Column {
                                 Text(prayerSchedule.cityLabel, style = MaterialTheme.typography.titleMedium, color = Color.White)
                                 Text(
-                                    text = "${prayerSchedule.sourceLabel} • DST: ${if (prayerSchedule.isDstActive) "Active (+1h)" else "Standard"}",
+                                    text = "${prayerSchedule.sourceLabel} • التوقيت: ${if (prayerSchedule.isDstActive) "صيفي (+1 ساعة)" else "شتوي قياسي"}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFFCBD5E1)
                                 )
                             }
                         }
                         OutlinedButton(onClick = onSyncPrayers) {
-                            Icon(Icons.Default.Sync, contentDescription = "Sync", modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Sync, contentDescription = "تحديث الآن", modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Sync")
+                            Text("تحديث")
                         }
                     }
 
-                    // Selectable City Chips
+                    Text(
+                        text = "المواقيت بتتحدث لوحدها تلقائياً مع فتح التطبيق، وتغيير اليوم، وكل 30 دقيقة، وتحديث المنبهات تلقائياً.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SayEmerald
+                    )
+
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(SupportedPrayerCities.all) { city ->
                             FilterChip(
                                 selected = settings.selectedCityId == city.id,
                                 onClick = { onSelectCity(city.id) },
-                                label = { Text(city.nameEn) }
+                                label = { Text(city.nameAr) }
                             )
                         }
                     }
@@ -289,7 +293,7 @@ fun FocusAndPrayerScreen(
                     prayerSchedule.prayers.forEach { p ->
                         Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(
-                                text = "${p.nameAr} • ${p.nameEn}",
+                                text = p.nameAr,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (p.nameEn == "Dhuhr") SayAmberGold else Color.White
                             )
@@ -303,8 +307,8 @@ fun FocusAndPrayerScreen(
                     }
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Timed Prayer Lock Window", style = MaterialTheme.typography.bodyMedium, color = Color.White)
-                        Text("${settings.prayerLockMinutes} min", fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, color = SayAmberGold)
+                        Text("مدة قفل وقت الصلاة", style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                        Text("${settings.prayerLockMinutes} دقيقة", fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, color = SayAmberGold)
                     }
                     Slider(
                         value = settings.prayerLockMinutes.toFloat(),
@@ -316,12 +320,12 @@ fun FocusAndPrayerScreen(
                         OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.weight(1f)) {
                             Icon(Icons.Default.AudioFile, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Select Audio", maxLines = 1)
+                            Text("اختيار صوت الأذان", maxLines = 1)
                         }
-                        OutlinedButton(onClick = onPreviewAdhan) { Icon(Icons.Default.PlayArrow, contentDescription = "Preview audio") }
-                        OutlinedButton(onClick = onStopAdhan) { Icon(Icons.Default.Stop, contentDescription = "Stop audio") }
+                        OutlinedButton(onClick = onPreviewAdhan) { Icon(Icons.Default.PlayArrow, contentDescription = "تشغيل تجربة الصوت") }
+                        OutlinedButton(onClick = onStopAdhan) { Icon(Icons.Default.Stop, contentDescription = "إيقاف الصوت") }
                     }
-                    Text("Alert audio: ${settings.adhanDisplayName}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+                    Text("صوت التنبيه: ${settings.adhanDisplayName}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
 
                     Button(
                         onClick = onStartDhuhrLock,
@@ -330,14 +334,14 @@ fun FocusAndPrayerScreen(
                     ) {
                         Icon(Icons.Default.LockClock, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Activate Prayer Lock (${settings.prayerLockMinutes}m)")
+                        Text("تفعيل قفل الصلاة (${settings.prayerLockMinutes} د)")
                     }
                 }
             }
         }
 
         if (recentSessions.isNotEmpty()) {
-            item { Text("Recent Focus Sessions", style = MaterialTheme.typography.titleMedium) }
+            item { Text("أحدث جلسات التركيز", style = MaterialTheme.typography.titleMedium) }
             items(recentSessions.take(5), key = { it.id }) { session ->
                 Surface(
                     shape = RoundedCornerShape(14.dp),
@@ -347,9 +351,9 @@ fun FocusAndPrayerScreen(
                 ) {
                     Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column {
-                            Text("${session.subject} • ${session.completedMinutes}/${session.plannedMinutes} min", style = MaterialTheme.typography.titleSmall)
+                            Text("${session.subject} • ${session.completedMinutes}/${session.plannedMinutes} دقيقة", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "${session.dateIso} • ${DateUtils.formatTimestampShort(session.startedAtMs)} • Blocked ${session.blockedAttempts}x",
+                                "${session.dateIso} • ${DateUtils.formatTimestampShort(session.startedAtMs)} • تم صد ${session.blockedAttempts} محاولة",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -380,8 +384,8 @@ private fun PermissionActionRow(title: String, granted: Boolean, onOpenSettings:
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(title, style = MaterialTheme.typography.bodySmall)
             }
-            if (!granted) OutlinedButton(onClick = onOpenSettings) { Text("Grant") }
-            else Text("Granted", style = MaterialTheme.typography.labelSmall, color = SayEmerald)
+            if (!granted) OutlinedButton(onClick = onOpenSettings) { Text("تفعيل") }
+            else Text("مفعّلة", style = MaterialTheme.typography.labelSmall, color = SayEmerald)
         }
     }
 }

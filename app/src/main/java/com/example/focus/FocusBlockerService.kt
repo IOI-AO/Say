@@ -40,7 +40,7 @@ class FocusBlockerService : Service() {
             ACTION_START -> {
                 val modeName = intent.getStringExtra(EXTRA_MODE) ?: LockMode.STUDY_FOCUS.name
                 val mode = LockMode.entries.firstOrNull { it.name == modeName } ?: LockMode.STUDY_FOCUS
-                val subject = intent.getStringExtra(EXTRA_SUBJECT) ?: "Math"
+                val subject = intent.getStringExtra(EXTRA_SUBJECT) ?: "تركيز عميق"
                 val minutes = intent.getIntExtra(EXTRA_MINUTES, 90)
                 val dndActive = FocusStateHolder.activateCallSafeDnd(this)
                 FocusStateHolder.startSession(mode, subject, minutes, dndActive)
@@ -142,14 +142,14 @@ class FocusBlockerService : Service() {
         val ss = remainingSeconds % 60
         val timeText = "%02d:%02d".format(mm, ss)
         val title = if (mode == LockMode.DHUHR_PRAYER) {
-            "Dhuhr Prayer Lockdown • صلاة الظهر ($timeText)"
+            "قفل وقت الصلاة • صلاة الظهر ($timeText)"
         } else {
-            "Sa'y Focus Shield: $subject ($timeText)"
+            "درع التركيز في سَعْي: $subject ($timeText)"
         }
         val body = if (mode == LockMode.DHUHR_PRAYER) {
-            "Device in worship focus. Phone calls remain active."
+            "الجهاز في وضع خشوع. المكالمات الهاتفية تفضل متاحة."
         } else {
-            "Distracting apps blocked • Phone calls remain allowed"
+            "تم حجب المشتتات • المكالمات الهاتفية متاحة"
         }
 
         val openIntent = PendingIntent.getActivity(
@@ -170,13 +170,13 @@ class FocusBlockerService : Service() {
     }
 
     private fun friendlyAppLabel(pkg: String): String = when {
-        "youtube" in pkg -> "Video App"
-        "instagram" in pkg -> "Social Media"
-        "musically" in pkg || "trill" in pkg -> "Short Video"
-        "game" in pkg || "shooter" in pkg -> "Game"
-        "facebook" in pkg -> "Social Feed"
-        "twitter" in pkg -> "X / Twitter"
-        "snapchat" in pkg -> "Snapchat"
+        "youtube" in pkg -> "يوتيوب"
+        "instagram" in pkg -> "انستجرام"
+        "musically" in pkg || "trill" in pkg -> "تيك توك"
+        "game" in pkg || "shooter" in pkg -> "لعبة"
+        "facebook" in pkg -> "فيسبوك"
+        "twitter" in pkg -> "إكس"
+        "snapchat" in pkg -> "سناب شات"
         else -> pkg.substringAfterLast('.')
     }
 

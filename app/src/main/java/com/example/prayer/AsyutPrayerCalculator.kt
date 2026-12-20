@@ -17,6 +17,7 @@ data class CityPrayerConfig(
     val nameEn: String,
     val nameAr: String,
     val country: String,
+    val countryAr: String,
     val lat: Double,
     val lng: Double,
     val timezoneId: String,
@@ -27,12 +28,12 @@ data class CityPrayerConfig(
 
 object SupportedPrayerCities {
     val all = listOf(
-        CityPrayerConfig("cairo", "Cairo", "القاهرة", "Egypt", 30.0444, 31.2357, "Africa/Cairo", 19.5, 17.5, 5),
-        CityPrayerConfig("asyut", "Asyut", "أسيوط", "Egypt", 27.1809, 31.1837, "Africa/Cairo", 19.5, 17.5, 5),
-        CityPrayerConfig("alexandria", "Alexandria", "الإسكندرية", "Egypt", 31.2001, 29.9187, "Africa/Cairo", 19.5, 17.5, 5),
-        CityPrayerConfig("riyadh", "Riyadh", "الرياض", "Saudi Arabia", 24.7136, 46.6753, "Asia/Riyadh", 18.5, 18.5, 4),
-        CityPrayerConfig("dubai", "Dubai", "دبي", "UAE", 25.2048, 55.2708, "Asia/Dubai", 19.5, 19.5, 16),
-        CityPrayerConfig("london", "London", "لندن", "UK", 51.5072, -0.1276, "Europe/London", 15.0, 15.0, 3)
+        CityPrayerConfig("asyut", "Asyut", "أسيوط", "Egypt", "مصر", 27.1809, 31.1837, "Africa/Cairo", 19.5, 17.5, 5),
+        CityPrayerConfig("cairo", "Cairo", "القاهرة", "Egypt", "مصر", 30.0444, 31.2357, "Africa/Cairo", 19.5, 17.5, 5),
+        CityPrayerConfig("alexandria", "Alexandria", "الإسكندرية", "Egypt", "مصر", 31.2001, 29.9187, "Africa/Cairo", 19.5, 17.5, 5),
+        CityPrayerConfig("riyadh", "Riyadh", "الرياض", "Saudi Arabia", "السعودية", 24.7136, 46.6753, "Asia/Riyadh", 18.5, 18.5, 4),
+        CityPrayerConfig("dubai", "Dubai", "دبي", "UAE", "الإمارات", 25.2048, 55.2708, "Asia/Dubai", 19.5, 19.5, 16),
+        CityPrayerConfig("london", "London", "لندن", "UK", "بريطانيا", 51.5072, -0.1276, "Europe/London", 15.0, 15.0, 3)
     )
 
     fun byId(id: String): CityPrayerConfig = all.firstOrNull { it.id == id } ?: all.first()
@@ -108,9 +109,9 @@ object AsyutPrayerCalculator {
 
         return DailyPrayerSchedule(
             dateIso = dateIso,
-            cityLabel = "${city.nameEn}, ${city.country} • ${city.nameAr}",
+            cityLabel = "${city.nameAr}، ${city.countryAr}",
             isDstActive = dstActive,
-            sourceLabel = "${city.nameEn} Astro Engine (Offline)",
+            sourceLabel = "تحديث فلكي تلقائي • ${city.nameAr}",
             prayers = items
         )
     }

@@ -43,8 +43,8 @@ import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -133,6 +133,7 @@ fun DashboardScreen(
     onAddRewardOption: (String) -> Unit,
     onRemoveRewardOption: (String) -> Unit,
     onOpenWalkRun: () -> Unit = {},
+    onOpenScheduleBuilder: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -143,7 +144,10 @@ fun DashboardScreen(
     var showWrapUpDialog by remember { mutableStateOf(false) }
     var showRewardEditor by remember { mutableStateOf(false) }
 
-    // Optional hardware step counter listener (FR-5.3)
+    val hasAnyTaskToday = state.criticalTasks.isNotEmpty() ||
+        state.importantTasks.isNotEmpty() ||
+        state.optionalTasks.isNotEmpty()
+
     var activityGranted by remember {
         mutableStateOf(
             Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
@@ -182,7 +186,7 @@ fun DashboardScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Rotating Motivational Banner (FR-2.1)
+        // 1. البانر التحفيزي المتجدد
         item {
             Card(
                 shape = RoundedCornerShape(22.dp),
@@ -194,7 +198,7 @@ fun DashboardScreen(
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Image(
                         painter = painterResource(id = R.drawable.img_hero_crescent),
-                        contentDescription = "Motivational reflection banner",
+                        contentDescription = "بانر تحفيزي يومي",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.matchParentSize()
                     )
@@ -224,16 +228,25 @@ fun DashboardScreen(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
-                            Icon(Icons.Default.Refresh, contentDescription = "Next quote", tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription = "عرض آية أخرى",
+                                tint = Color.White.copy(alpha = 0.8f),
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                         Text(text = state.verse.arabic, style = MaterialTheme.typography.titleLarge, color = Color.White)
-                        Text(text = state.verse.english, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
+                        Text(
+                            text = "اضغط للتبديل بين الآيات والعبارات التحفيزية",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFCBD5E1)
+                        )
                     }
                 }
             }
         }
 
-        // 2. Daily Status & Weighted Score Header
+        // 2. ملخص اليوم ومواقيت الصلاة التلقائية
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -249,7 +262,7 @@ fun DashboardScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             IconButton(onClick = { onShiftDate(-1) }, modifier = Modifier.size(48.dp)) {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous day")
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "اليوم السابق")
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -258,20 +271,22 @@ fun DashboardScreen(
                                     color = SayAmberGold
                                 )
                                 Text(
-                                    text = state.dayLabelEn,
+                                    text = state.dayLabelAr.ifBlank {
+                                        DateUtils.arabicDayName(DateUtils.isoDayOfWeek(state.selectedDateIso))
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                val cycleLabel = state.activeTemplate?.let { "Locked Cycle v${it.version}" } ?: "Active Cycle"
+                                val cycleLabel = state.activeTemplate?.let { "جدولك • نسخة ${it.version}" } ?: "جدول حر (جاهز للبناء)"
                                 Text(
-                                    text = cycleLabel + if (state.exemptCount > 0) " • ${state.exemptCount} Exempt" else "",
+                                    text = cycleLabel + if (state.exemptCount > 0) " • ${state.exemptCount} معفى" else "",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             IconButton(onClick = { onShiftDate(1) }, modifier = Modifier.size(48.dp)) {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next day")
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "اليوم التالي")
                             }
                         }
                         CircularProgressRing(
@@ -281,37 +296,44 @@ fun DashboardScreen(
                         )
                     }
 
-                    // Prayer Mini-Strip
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(state.prayerSchedule.prayers) { prayer ->
-                            val isDhuhr = prayer.nameEn == "Dhuhr"
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isDhuhr) SayDeepNavy else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                border = if (isDhuhr) BorderStroke(1.dp, SayAmberGold.copy(alpha = 0.5f)) else null,
-                                modifier = if (isDhuhr) Modifier.clickable(onClick = onStartDhuhrLock) else Modifier
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
+                    // شريط مواقيت الصلاة التلقائي (أسيوط افتراضياً)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "مواقيت ${state.prayerSchedule.cityLabel} (تحديث تلقائي)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(state.prayerSchedule.prayers) { prayer ->
+                                val isDhuhr = prayer.nameEn == "Dhuhr"
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isDhuhr) SayDeepNavy else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                    border = if (isDhuhr) BorderStroke(1.dp, SayAmberGold.copy(alpha = 0.5f)) else null,
+                                    modifier = if (isDhuhr) Modifier.clickable(onClick = onStartDhuhrLock) else Modifier
                                 ) {
-                                    Text(
-                                        text = prayer.nameAr,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isDhuhr) SayAmberGold else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = prayer.time24,
-                                        fontFamily = JetBrainsMonoFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp
-                                    )
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = prayer.nameAr,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isDhuhr) SayAmberGold else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = prayer.time24,
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
-                    // Quick Action Row
+                    // أزرار سريعة
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(
                             onClick = { showSleepDialog = true },
@@ -319,7 +341,7 @@ fun DashboardScreen(
                         ) {
                             Icon(Icons.Default.Bedtime, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Sleep & Routine", maxLines = 1, fontSize = 12.sp)
+                            Text("النوم والروتين", maxLines = 1, fontSize = 12.sp)
                         }
                         FilledTonalButton(
                             onClick = { showWrapUpDialog = true },
@@ -327,20 +349,20 @@ fun DashboardScreen(
                         ) {
                             Icon(Icons.Default.EditNote, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("4-Pt Review", maxLines = 1, fontSize = 12.sp)
+                            Text("مراجعة المساء", maxLines = 1, fontSize = 12.sp)
                         }
                         OutlinedButton(
                             onClick = onOpenOnboarding,
                             modifier = Modifier.height(48.dp)
                         ) {
-                            Text("Cycle", maxLines = 1, fontSize = 12.sp)
+                            Text("الجدول", maxLines = 1, fontSize = 12.sp)
                         }
                     }
                 }
             }
         }
 
-        // 3. Hydration & Steps Health Strip (FR-5.2, FR-5.3)
+        // 3. المياه والخطوات والمشي على التراك
         item {
             val hydrationMl = state.sleepLog?.hydrationMl ?: 0
             val steps = state.sleepLog?.steps ?: 0
@@ -359,7 +381,7 @@ fun DashboardScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.WaterDrop, contentDescription = null, tint = Color(0xFF38BDF8), modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Hydration: $hydrationMl / $hydrationTargetMl ml", style = MaterialTheme.typography.titleSmall)
+                            Text("المياه: $hydrationMl / $hydrationTargetMl مل", style = MaterialTheme.typography.titleSmall)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             AssistChip(
@@ -367,7 +389,7 @@ fun DashboardScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onAddHydration(250)
                                 },
-                                label = { Text("+250ml") },
+                                label = { Text("+250 مل") },
                                 modifier = Modifier.testTag("hydration_add_250")
                             )
                             AssistChip(
@@ -375,7 +397,7 @@ fun DashboardScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onAddHydration(500)
                                 },
-                                label = { Text("+500ml") },
+                                label = { Text("+500 مل") },
                                 modifier = Modifier.testTag("hydration_add_500")
                             )
                         }
@@ -394,7 +416,7 @@ fun DashboardScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.DirectionsWalk, contentDescription = null, tint = SayOlivePrimary, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Steps: $steps / $stepsTarget", style = MaterialTheme.typography.titleSmall)
+                            Text("الخطوات: $steps / $stepsTarget", style = MaterialTheme.typography.titleSmall)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             AssistChip(
@@ -404,7 +426,7 @@ fun DashboardScreen(
                             if (!activityGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                                 AssistChip(
                                     onClick = { stepPermLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION) },
-                                    label = { Text("Sync Sensor") }
+                                    label = { Text("تفعيل العداد") }
                                 )
                             }
                         }
@@ -421,14 +443,55 @@ fun DashboardScreen(
             }
         }
 
-        // 4. TIER 1: Critical (Binary: Completed | Missed, locked against deletion)
+        // رسالة ترحيبية عندما يكون الجدول فارغاً (بدون أي جداول جاهزة)
+        if (!hasAnyTaskToday) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = SayAmberGold.copy(alpha = 0.12f)),
+                    border = BorderStroke(1.dp, SayAmberGold.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("empty_schedule_card")
+                ) {
+                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.EditCalendar, contentDescription = null, tint = SayAmberGold)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("يومك فاضي وجاهز لجدولك!", style = MaterialTheme.typography.titleMedium, color = SayAmberGold)
+                        }
+                        Text(
+                            text = "تم مسح كل الجداول الجاهزة عشان تبني نظامك بنفسك من الصفر. أضف أول مهمة لليوم أو افتح باني الجدول الأسبوعي.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { addTaskTier = TaskTier.CRITICAL },
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("add_first_task_button")
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("أضف أول مهمة", maxLines = 1, fontSize = 12.sp)
+                            }
+                            OutlinedButton(
+                                onClick = onOpenScheduleBuilder,
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("open_schedule_builder_button")
+                            ) {
+                                Text("بناء جدولي الأسبوعي", maxLines = 1, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. المستوى 1: الضروري (مفتوح للإضافة والحذف لبناء جدولك بحرية)
         item {
             TierHeaderRow(
                 tier = TaskTier.CRITICAL,
-                badgeText = "${state.criticalDone}/${state.criticalTotal} Binary",
+                badgeText = "${state.criticalDone}/${state.criticalTotal} أساسي",
                 accentColor = SayOlivePrimary,
-                canAdd = false,
-                onAddClick = {}
+                canAdd = true,
+                onAddClick = { addTaskTier = TaskTier.CRITICAL }
             )
         }
         items(state.criticalTasks, key = { it.id }) { task ->
@@ -441,15 +504,15 @@ fun DashboardScreen(
                     onToggleTask(task)
                 },
                 onMarkMissed = { missedTargetTask = task },
-                onMarkExempt = null, // Tier 1 strictly forbids Exempt/Fatigued
-                onDelete = null, // Active template locked
+                onMarkExempt = null,
+                onDelete = { onDeleteTask(task) },
                 onStartFocus = if (task.subjectTag == "FOCUS") {
-                    { onStartStudyFocus(task.title.take(24), task.targetMinutes.coerceIn(30, 120)) }
+                    { onStartStudyFocus(task.title.take(24), task.targetMinutes.coerceIn(25, 120)) }
                 } else null
             )
         }
 
-        // 5. TIER 2: Important (Tri-state + Calendar Event Injection)
+        // 5. المستوى 2: المهم
         item {
             TierHeaderRow(
                 tier = TaskTier.IMPORTANT,
@@ -467,14 +530,14 @@ fun DashboardScreen(
                 onToggleComplete = { onToggleTask(task) },
                 onMarkMissed = { missedTargetTask = task },
                 onMarkExempt = { onMarkExempt(task) },
-                onDelete = if (!task.isMandatoryCore) ({ onDeleteTask(task) }) else null,
+                onDelete = { onDeleteTask(task) },
                 onStartFocus = if (task.subjectTag == "FOCUS" && task.targetMinutes > 0) {
                     { onStartStudyFocus(task.title.take(24), task.targetMinutes) }
                 } else null
             )
         }
 
-        // 6. TIER 3: Optional (Tri-state, zero penalty to Tier 1)
+        // 6. المستوى 3: الإضافي
         item {
             TierHeaderRow(
                 tier = TaskTier.OPTIONAL,
@@ -497,10 +560,11 @@ fun DashboardScreen(
             )
         }
 
-        // 7. TIER 4: Configurable Reward Card (Strictly Gated by Tier 1 100%)
+        // 7. المستوى 4: المكافأة
         item {
             RewardTierCardV6(
                 unlocked = state.isRewardUnlocked,
+                hasCriticalTasks = state.criticalTotal > 0,
                 remainingBlockers = state.remainingCriticalBlockers,
                 rewardOptions = rewardOptions.toList(),
                 onEditRewards = { showRewardEditor = true }
@@ -567,7 +631,7 @@ private fun TierHeaderRow(
             Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(accentColor))
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Tier ${tier.order} • ${tier.arabicTitle} (${tier.englishTitle})",
+                text = "المستوى ${tier.order} • ${tier.arabicTitle}",
                 style = MaterialTheme.typography.titleMedium
             )
         }
@@ -582,7 +646,7 @@ private fun TierHeaderRow(
             }
             if (canAdd) {
                 IconButton(onClick = onAddClick, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.Add, contentDescription = "Add task", tint = accentColor)
+                    Icon(Icons.Default.Add, contentDescription = "إضافة مهمة", tint = accentColor)
                 }
             }
         }
@@ -640,7 +704,7 @@ private fun TaskItemCardV6(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(stateIcon, contentDescription = state.englishLabel, tint = stateTint, modifier = Modifier.size(26.dp))
+            Icon(stateIcon, contentDescription = state.arabicLabel, tint = stateTint, modifier = Modifier.size(26.dp))
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -650,10 +714,10 @@ private fun TaskItemCardV6(
                 )
                 val meta = when (state) {
                     TaskCompletionState.MISSED -> {
-                        val r = FailureReason.entries.firstOrNull { it.name == task.reasonCode }?.englishLabel ?: "Missed"
-                        "Missed • $r" + if (task.reasonNote.isNotBlank()) " (${task.reasonNote})" else ""
+                        val r = FailureReason.entries.firstOrNull { it.name == task.reasonCode }?.arabicLabel ?: "غير مكتمل"
+                        "فائت • $r" + if (task.reasonNote.isNotBlank()) " (${task.reasonNote})" else ""
                     }
-                    TaskCompletionState.EXEMPT -> "Exempt / Fatigued (excluded from failure metrics)"
+                    TaskCompletionState.EXEMPT -> "معفى / إرهاق (مستبعد من نسبة الفشل)"
                     else -> task.subtitle
                 }
                 if (meta.isNotBlank()) {
@@ -667,35 +731,35 @@ private fun TaskItemCardV6(
             if (onStartFocus != null && state == TaskCompletionState.PENDING) {
                 AssistChip(
                     onClick = onStartFocus,
-                    label = { Text("${task.targetMinutes}m") },
-                    leadingIcon = { Icon(Icons.Default.PlayArrow, contentDescription = "Focus", modifier = Modifier.size(16.dp)) }
+                    label = { Text("${task.targetMinutes} د") },
+                    leadingIcon = { Icon(Icons.Default.PlayArrow, contentDescription = "بدء التركيز", modifier = Modifier.size(16.dp)) }
                 )
             }
             Box {
                 IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Default.MoreHoriz, contentDescription = "Task options")
+                    Icon(Icons.Default.MoreHoriz, contentDescription = "خيارات المهمة")
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     DropdownMenuItem(
-                        text = { Text("Mark Completed") },
+                        text = { Text("تحديد كمكتمل") },
                         leadingIcon = { Icon(Icons.Default.CheckCircle, contentDescription = null) },
                         onClick = { menuExpanded = false; onToggleComplete() }
                     )
                     DropdownMenuItem(
-                        text = { Text("Mark Missed (Reason)") },
+                        text = { Text("تحديد كفائت (مع السبب)") },
                         leadingIcon = { Icon(Icons.Default.Block, contentDescription = null, tint = SayCrimson) },
                         onClick = { menuExpanded = false; onMarkMissed() }
                     )
                     if (!isTier1Binary && onMarkExempt != null) {
                         DropdownMenuItem(
-                            text = { Text("Exempt / Fatigued") },
+                            text = { Text("إعفاء / إرهاق") },
                             leadingIcon = { Icon(Icons.Default.RemoveCircleOutline, contentDescription = null, tint = SayAmberGold) },
                             onClick = { menuExpanded = false; onMarkExempt() }
                         )
                     }
                     if (onDelete != null) {
                         DropdownMenuItem(
-                            text = { Text("Delete Task") },
+                            text = { Text("حذف المهمة") },
                             leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null) },
                             onClick = { menuExpanded = false; onDelete() }
                         )
@@ -709,6 +773,7 @@ private fun TaskItemCardV6(
 @Composable
 private fun RewardTierCardV6(
     unlocked: Boolean,
+    hasCriticalTasks: Boolean,
     remainingBlockers: List<String>,
     rewardOptions: List<String>,
     onEditRewards: () -> Unit
@@ -717,28 +782,34 @@ private fun RewardTierCardV6(
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (unlocked) SayAmberGold.copy(alpha = 0.16f) else SayDeepNavy.copy(alpha = 0.78f)
+            containerColor = if (unlocked && hasCriticalTasks) SayAmberGold.copy(alpha = 0.16f) else SayDeepNavy.copy(alpha = 0.78f)
         ),
-        border = BorderStroke(1.5.dp, if (unlocked) SayAmberGold else MaterialTheme.colorScheme.outline),
+        border = BorderStroke(1.5.dp, if (unlocked && hasCriticalTasks) SayAmberGold else MaterialTheme.colorScheme.outline),
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp).testTag("reward_tier_card")
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = if (unlocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                        imageVector = if (unlocked && hasCriticalTasks) Icons.Default.LockOpen else Icons.Default.Lock,
                         contentDescription = null,
-                        tint = if (unlocked) SayAmberGold else MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (unlocked && hasCriticalTasks) SayAmberGold else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Tier 4 • المكافأة (Rewards)", style = MaterialTheme.typography.titleMedium, color = if (unlocked) SayAmberGold else MaterialTheme.colorScheme.onSurface)
+                    Text("المستوى 4 • المكافأة", style = MaterialTheme.typography.titleMedium, color = if (unlocked && hasCriticalTasks) SayAmberGold else MaterialTheme.colorScheme.onSurface)
                 }
-                TextButton(onClick = onEditRewards) { Text("Customize") }
+                TextButton(onClick = onEditRewards) { Text("تعديل المكافآت") }
             }
 
-            if (!unlocked) {
+            if (!hasCriticalTasks) {
                 Text(
-                    text = "Locked until Tier 1 reaches 100%. Remaining blocker(s):",
+                    text = "أضف مهامك الضرورية في المستوى 1 عشان المكافأة تتفتح بعد ما تكملها 100%.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else if (!unlocked) {
+                Text(
+                    text = "مقفولة لحد ما تخلص كل مهام المستوى الأول (الضروري). المتبقي:",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -750,7 +821,7 @@ private fun RewardTierCardV6(
                     )
                 }
             } else {
-                Text("100% Critical Core complete! Choose your unlocked reward:", style = MaterialTheme.typography.bodyMedium)
+                Text("عاش! خلصت 100% من الضروري. اختار مكافأتك النهارده:", style = MaterialTheme.typography.bodyMedium)
                 AnimatedVisibility(visible = unlocked, enter = androidx.compose.animation.fadeIn(spring())) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(rewardOptions) { option ->
@@ -777,7 +848,7 @@ private fun MissedReasonDialog(
     var note by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Reason for Missed Task") },
+        title = { Text("ليه المهمة دي فاتتك؟") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(taskTitle, style = MaterialTheme.typography.titleSmall, color = SayAmberGold)
@@ -786,24 +857,24 @@ private fun MissedReasonDialog(
                         FilterChip(
                             selected = reason == item,
                             onClick = { reason = item },
-                            label = { Text(item.englishLabel) }
+                            label = { Text(item.arabicLabel) }
                         )
                     }
                 }
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("Brief note / context (optional)") },
+                    label = { Text("ملاحظة قصيرة (اختياري)") },
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         confirmButton = {
-            Button(onClick = { onConfirm(reason, note) }) { Text("Save Missed") }
+            Button(onClick = { onConfirm(reason, note) }) { Text("حفظ السبب") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text("إلغاء") }
         }
     )
 }
@@ -818,32 +889,32 @@ private fun RewardEditorDialog(
     var input by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Customize Tier 4 Rewards") },
+        title = { Text("تعديل قائمة المكافآت") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = input,
                         onValueChange = { input = it },
-                        label = { Text("New reward") },
+                        label = { Text("مكافأة جديدة") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { onAdd(input); input = "" }) {
-                        Icon(Icons.Default.Add, contentDescription = "Add reward")
+                    IconButton(onClick = { if (input.isNotBlank()) { onAdd(input); input = "" } }) {
+                        Icon(Icons.Default.Add, contentDescription = "إضافة مكافأة")
                     }
                 }
                 rewards.forEach { r ->
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(r, style = MaterialTheme.typography.bodyMedium)
+                        Text(r, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         IconButton(onClick = { onRemove(r) }) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = "Remove reward")
+                            Icon(Icons.Default.DeleteOutline, contentDescription = "حذف المكافأة")
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text("تم") } }
     )
 }
 
@@ -853,15 +924,15 @@ private fun AddTaskDialogV6(tier: TaskTier, onDismiss: () -> Unit, onConfirm: (S
     var subtitle by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add ${tier.englishTitle} Task") },
+        title = { Text("إضافة مهمة (${tier.arabicTitle})") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Task title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = subtitle, onValueChange = { subtitle = it }, label = { Text("Details (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("اسم المهمة") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = subtitle, onValueChange = { subtitle = it }, label = { Text("تفاصيل إضافية (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
         },
-        confirmButton = { Button(onClick = { onConfirm(title, subtitle) }, enabled = title.isNotBlank()) { Text("Add") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        confirmButton = { Button(onClick = { onConfirm(title, subtitle) }, enabled = title.isNotBlank()) { Text("إضافة") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
     )
 }
 
@@ -883,31 +954,31 @@ private fun SleepRoutineDialogV6(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Sleep & Routine Checklists") },
+        title = { Text("النوم والروتين الليلي") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = bed, onValueChange = { bed = it }, label = { Text("Bed (HH:MM)") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = wake, onValueChange = { wake = it }, label = { Text("Wake (HH:MM)") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = bed, onValueChange = { bed = it }, label = { Text("النوم (HH:MM)") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = wake, onValueChange = { wake = it }, label = { Text("الاستيقاظ (HH:MM)") }, singleLine = true, modifier = Modifier.weight(1f))
                 }
                 Text(
-                    text = "Duration: ${DateUtils.formatDurationHoursMins(duration)} (vs target: ${if (variance >= 0) "+" else ""}${variance}m)",
+                    text = "المدة: ${DateUtils.formatDurationHoursMins(duration)} (الفرق عن الهدف: ${if (variance >= 0) "+" else ""}${variance} د)",
                     style = MaterialTheme.typography.labelMedium,
                     color = if (variance >= -30) SayOlivePrimary else SayAmberGold
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { retainer = !retainer }) {
-                    Checkbox(checked = retainer, onCheckedChange = { retainer = it }); Text("Hygiene / appliance care done")
+                    Checkbox(checked = retainer, onCheckedChange = { retainer = it }); Text("تمت العناية الشخصية")
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { med = !med }) {
-                    Checkbox(checked = med, onCheckedChange = { med = it }); Text("Medication / supplements taken")
+                    Checkbox(checked = med, onCheckedChange = { med = it }); Text("تم أخذ الأدوية / الفيتامينات")
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { prep = !prep }) {
-                    Checkbox(checked = prep, onCheckedChange = { prep = it }); Text("Next-day prep checklist done")
+                    Checkbox(checked = prep, onCheckedChange = { prep = it }); Text("تجهيز أغراض اليوم التالي")
                 }
             }
         },
-        confirmButton = { Button(onClick = { onSave(bed, wake, retainer, med, prep) }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+        confirmButton = { Button(onClick = { onSave(bed, wake, retainer, med, prep) }) { Text("حفظ") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إغلاق") } }
     )
 }
 
@@ -918,8 +989,8 @@ private fun EveningWrapUpDialogV6(
     onSave: (String, String, FailureReason, String) -> Unit
 ) {
     val existing = state.reflection
-    val autoComp = state.criticalTasks.filter { it.effectiveState == TaskCompletionState.COMPLETED }.joinToString(", ") { it.title }
-    val autoMiss = state.criticalTasks.filter { it.effectiveState != TaskCompletionState.COMPLETED }.joinToString(", ") { it.title }
+    val autoComp = state.criticalTasks.filter { it.effectiveState == TaskCompletionState.COMPLETED }.joinToString("، ") { it.title }
+    val autoMiss = state.criticalTasks.filter { it.effectiveState != TaskCompletionState.COMPLETED }.joinToString("، ") { it.title }
     var completed by remember { mutableStateOf(existing?.completedSummary ?: autoComp) }
     var missed by remember { mutableStateOf(existing?.missedSummary ?: autoMiss) }
     var reason by remember { mutableStateOf(FailureReason.entries.firstOrNull { it.name == existing?.failureReason } ?: FailureReason.TIME_PRESSURE) }
@@ -927,25 +998,25 @@ private fun EveningWrapUpDialogV6(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("4-Point Reflection • دليل التعديلات") },
+        title = { Text("مراجعة المساء (4 نقاط)") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = completed, onValueChange = { completed = it }, label = { Text("1. Completed") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = missed, onValueChange = { missed = it }, label = { Text("2. Missed") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
-                Text("3. Root cause:", style = MaterialTheme.typography.labelMedium)
+                OutlinedTextField(value = completed, onValueChange = { completed = it }, label = { Text("1. اللي أنجزته النهارده") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = missed, onValueChange = { missed = it }, label = { Text("2. اللي فاتني") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
+                Text("3. السبب الرئيسي:", style = MaterialTheme.typography.labelMedium)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(FailureReason.entries) { item ->
-                        FilterChip(selected = reason == item, onClick = { reason = item }, label = { Text(item.englishLabel) })
+                        FilterChip(selected = reason == item, onClick = { reason = item }, label = { Text(item.arabicLabel) })
                     }
                 }
-                OutlinedTextField(value = adjustment, onValueChange = { adjustment = it }, label = { Text("4. Next-day single adjustment") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = adjustment, onValueChange = { adjustment = it }, label = { Text("4. تعديل واحد لبكرة") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
             Button(onClick = { onSave(completed, missed, reason, adjustment) }, enabled = adjustment.isNotBlank() || completed.isNotBlank()) {
-                Text("Save to Playbook")
+                Text("حفظ في دليل التعديلات")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
     )
 }

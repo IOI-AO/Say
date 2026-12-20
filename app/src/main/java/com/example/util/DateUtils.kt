@@ -138,9 +138,45 @@ object DateUtils {
 
     fun displayDateHeader(dateIso: String): String {
         val cal = cairoCalendar(dateIso)
-        val sdf = SimpleDateFormat("EEE, d MMM yyyy", Locale.US)
-        sdf.timeZone = cairoTimeZone
-        return sdf.format(cal.time)
+        val weekday = when (cal.get(Calendar.DAY_OF_WEEK)) {
+            Calendar.SATURDAY -> "السبت"
+            Calendar.SUNDAY -> "الأحد"
+            Calendar.MONDAY -> "الإثنين"
+            Calendar.TUESDAY -> "الثلاثاء"
+            Calendar.WEDNESDAY -> "الأربعاء"
+            Calendar.THURSDAY -> "الخميس"
+            Calendar.FRIDAY -> "الجمعة"
+            else -> ""
+        }
+        val month = arabicMonthName(cal.get(Calendar.MONTH))
+        return "$weekday، ${cal.get(Calendar.DAY_OF_MONTH)} $month ${cal.get(Calendar.YEAR)}"
+    }
+
+    fun arabicDayName(isoDow: Int): String = when (isoDow) {
+        6 -> "السبت"
+        7 -> "الأحد"
+        1 -> "الإثنين"
+        2 -> "الثلاثاء"
+        3 -> "الأربعاء"
+        4 -> "الخميس"
+        5 -> "الجمعة"
+        else -> "اليوم"
+    }
+
+    private fun arabicMonthName(monthZeroBased: Int): String = when (monthZeroBased) {
+        Calendar.JANUARY -> "يناير"
+        Calendar.FEBRUARY -> "فبراير"
+        Calendar.MARCH -> "مارس"
+        Calendar.APRIL -> "أبريل"
+        Calendar.MAY -> "مايو"
+        Calendar.JUNE -> "يونيو"
+        Calendar.JULY -> "يوليو"
+        Calendar.AUGUST -> "أغسطس"
+        Calendar.SEPTEMBER -> "سبتمبر"
+        Calendar.OCTOBER -> "أكتوبر"
+        Calendar.NOVEMBER -> "نوفمبر"
+        Calendar.DECEMBER -> "ديسمبر"
+        else -> ""
     }
 
     fun shortDayLabel(dateIso: String): String {
@@ -151,13 +187,7 @@ object DateUtils {
     }
 
     fun monthYearTitle(year: Int, monthZeroBased: Int): String {
-        val cal = Calendar.getInstance(cairoTimeZone, Locale.US)
-        cal.set(Calendar.YEAR, year)
-        cal.set(Calendar.MONTH, monthZeroBased)
-        cal.set(Calendar.DAY_OF_MONTH, 1)
-        val sdf = SimpleDateFormat("MMMM yyyy", Locale.US)
-        sdf.timeZone = cairoTimeZone
-        return sdf.format(cal.time)
+        return "${arabicMonthName(monthZeroBased)} $year"
     }
 
     fun dayOfMonthNumber(dateIso: String): Int {
@@ -169,9 +199,16 @@ object DateUtils {
     }
 
     fun formatTimestampShort(ms: Long): String {
-        val sdf = SimpleDateFormat("h:mm a", Locale.US)
-        sdf.timeZone = cairoTimeZone
-        return sdf.format(Date(ms))
+        val cal = Calendar.getInstance(cairoTimeZone, Locale.US).apply { timeInMillis = ms }
+        val hour24 = cal.get(Calendar.HOUR_OF_DAY)
+        val minute = cal.get(Calendar.MINUTE)
+        val suffix = if (hour24 < 12) "ص" else "م"
+        val hour12 = when {
+            hour24 == 0 -> 12
+            hour24 > 12 -> hour24 - 12
+            else -> hour24
+        }
+        return String.format(Locale.US, "%d:%02d %s", hour12, minute, suffix)
     }
 
     fun computeSleepDurationMinutes(bedTime24: String, wakeTime24: String): Int {
@@ -189,6 +226,6 @@ object DateUtils {
     fun formatDurationHoursMins(totalMinutes: Int): String {
         val h = totalMinutes / 60
         val m = totalMinutes % 60
-        return "${h}h ${m}m"
+        return "${h}س ${m}د"
     }
 }

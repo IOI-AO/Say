@@ -32,17 +32,17 @@ object SayNotificationScheduler {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val channels = listOf(
-            NotificationChannel(CHANNEL_PRAYERS, "Prayers & Timed Locks", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "City-synced prayer reminders and optional timed DND lock windows"
+            NotificationChannel(CHANNEL_PRAYERS, "مواقيت الصلاة وقفل الظهر", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "تنبيهات الأذان المحدّثة تلقائياً لمدينتك مع نافذة قفل اختيارية"
             },
-            NotificationChannel(CHANNEL_STUDY, "Focus Timer & Shield", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Active focus countdown and distraction blocker alerts"
+            NotificationChannel(CHANNEL_STUDY, "مؤقت التركيز ودرع التشتت", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "تنبيهات جلسات التركيز النشطة وحجب التطبيقات المشتتة"
             },
-            NotificationChannel(CHANNEL_HEALTH, "Health, Hydration & Wake", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Hydration, medication, steps, and wake window reminders"
+            NotificationChannel(CHANNEL_HEALTH, "الصحة والمياه والخطوات", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "تذكير شرب المياه والخطوات والموعد الصباحي"
             },
-            NotificationChannel(CHANNEL_ROUTINE, "Prep & Evening Review", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Prep checklist, workout reminder, and 4-point reflection prompts"
+            NotificationChannel(CHANNEL_ROUTINE, "التجهيز والمراجعة اليومية", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "تذكير التجهيز والمراجعة المسائية في دليل التعديلات"
             }
         )
         channels.forEach { nm.createNotificationChannel(it) }
@@ -50,84 +50,78 @@ object SayNotificationScheduler {
 
     fun buildAlertCatalog(
         dateIso: String = DateUtils.todayIso(),
-        cityId: String = "cairo"
+        cityId: String = "asyut"
     ): List<AlertSpec> {
         val prayer = AsyutPrayerCalculator.calculate(dateIso, cityId)
         val fajrH = prayer.fajr.minutesFromMidnight / 60
         val fajrM = prayer.fajr.minutesFromMidnight % 60
         val dhuhrH = prayer.dhuhr.minutesFromMidnight / 60
         val dhuhrM = prayer.dhuhr.minutesFromMidnight % 60
+        val asr = prayer.prayers[3]
+        val maghrib = prayer.prayers[4]
+        val isha = prayer.prayers[5]
 
         return listOf(
             AlertSpec(
                 id = 101,
                 channelId = CHANNEL_PRAYERS,
-                title = "Dawn / Fajr Window • الفجر",
-                body = "Fajr at ${prayer.fajr.time24} (${prayer.cityLabel}). Begin your day with focus.",
+                title = "صلاة الفجر — ${prayer.cityLabel}",
+                body = "أذان الفجر الساعة ${prayer.fajr.time24}. ابدأ يومك بطاقة وبركة.",
                 hour = fajrH,
                 minute = fajrM,
                 activeDaysIso = setOf(1, 2, 3, 4, 5, 6, 7)
             ),
             AlertSpec(
-                id = 102,
-                channelId = CHANNEL_HEALTH,
-                title = "Morning Wake Target • وقت الاستيقاظ",
-                body = "Start your daily routine and review today's Tier 1 Critical checklist.",
-                hour = 7,
-                minute = 0,
-                activeDaysIso = setOf(1, 2, 3, 4, 7)
-            ),
-            AlertSpec(
                 id = 103,
                 channelId = CHANNEL_PRAYERS,
-                title = "Dhuhr Prayer & Timed Lock • صلاة الظهر",
-                body = "Dhuhr at ${prayer.dhuhr.time24}. Optional call-safe DND lock window.",
+                title = "صلاة الظهر وقفل التركيز — ${prayer.cityLabel}",
+                body = "أذان الظهر الساعة ${prayer.dhuhr.time24}. تم تفعيل التذكير بوقت الصلاة.",
                 hour = dhuhrH,
                 minute = dhuhrM,
                 activeDaysIso = setOf(1, 2, 3, 4, 5, 6, 7),
                 triggersDhuhrLock = true
             ),
             AlertSpec(
+                id = 109,
+                channelId = CHANNEL_PRAYERS,
+                title = "صلاة العصر — ${prayer.cityLabel}",
+                body = "أذان العصر الساعة ${asr.time24}.",
+                hour = asr.minutesFromMidnight / 60,
+                minute = asr.minutesFromMidnight % 60,
+                activeDaysIso = setOf(1, 2, 3, 4, 5, 6, 7)
+            ),
+            AlertSpec(
+                id = 110,
+                channelId = CHANNEL_PRAYERS,
+                title = "صلاة المغرب — ${prayer.cityLabel}",
+                body = "أذان المغرب الساعة ${maghrib.time24}.",
+                hour = maghrib.minutesFromMidnight / 60,
+                minute = maghrib.minutesFromMidnight % 60,
+                activeDaysIso = setOf(1, 2, 3, 4, 5, 6, 7)
+            ),
+            AlertSpec(
+                id = 111,
+                channelId = CHANNEL_PRAYERS,
+                title = "صلاة العشاء — ${prayer.cityLabel}",
+                body = "أذان العشاء الساعة ${isha.time24}.",
+                hour = isha.minutesFromMidnight / 60,
+                minute = isha.minutesFromMidnight % 60,
+                activeDaysIso = setOf(1, 2, 3, 4, 5, 6, 7)
+            ),
+            AlertSpec(
                 id = 104,
                 channelId = CHANNEL_HEALTH,
-                title = "Hydration & Medication Check • الترطيب",
-                body = "Log +250 ml water and confirm your scheduled daily health routine.",
+                title = "تذكير شرب المياه",
+                body = "سجّل كوب مياه (+250 مل) وراجع تقدمك في الخطوات.",
                 hour = 14,
                 minute = 0,
                 activeDaysIso = setOf(1, 2, 3, 4, 5, 6, 7)
             ),
             AlertSpec(
-                id = 105,
-                channelId = CHANNEL_STUDY,
-                title = "Deep Focus Block • جلسة التركيز",
-                body = "Start your scheduled focus timer with distraction shielding active.",
-                hour = 16,
-                minute = 30,
-                activeDaysIso = setOf(1, 2, 3, 4, 5, 6, 7)
-            ),
-            AlertSpec(
-                id = 106,
-                channelId = CHANNEL_ROUTINE,
-                title = "Workout & Symptom Check • التمرين",
-                body = "Log today's training sets, weights, and physical readiness check.",
-                hour = 18,
-                minute = 30,
-                activeDaysIso = setOf(6, 1, 3)
-            ),
-            AlertSpec(
-                id = 107,
-                channelId = CHANNEL_ROUTINE,
-                title = "Next-Day Prep Checklist • التجهيز",
-                body = "Prepare tomorrow's essentials and review calendar events in Tier 2.",
-                hour = 21,
-                minute = 15,
-                activeDaysIso = setOf(1, 2, 3, 4, 6, 7)
-            ),
-            AlertSpec(
                 id = 108,
                 channelId = CHANNEL_ROUTINE,
-                title = "Evening 4-Point Reflection • المراجعة اليومية",
-                body = "Record root cause and next-day adjustment in your Playbook Archive.",
+                title = "المراجعة المسائية اليومية",
+                body = "راجع مهامك وسجّل السبب وتعديل الغد في دليل التعديلات.",
                 hour = 22,
                 minute = 30,
                 activeDaysIso = setOf(1, 2, 3, 4, 5, 6, 7)
@@ -135,7 +129,7 @@ object SayNotificationScheduler {
         )
     }
 
-    fun scheduleAll(context: Context, enabled: Boolean, cityId: String = "cairo") {
+    fun scheduleAll(context: Context, enabled: Boolean, cityId: String = "asyut") {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val alerts = buildAlertCatalog(cityId = cityId)
         val now = Calendar.getInstance(DateUtils.cairoTimeZone)

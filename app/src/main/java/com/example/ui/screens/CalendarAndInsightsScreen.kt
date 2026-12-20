@@ -77,6 +77,13 @@ import com.example.ui.theme.SayOlivePrimary
 import com.example.ui.theme.SayYellowModerate
 import com.example.util.DateUtils
 
+private fun categoryArabicLabel(code: String): String = when (code.uppercase()) {
+    "EXAM" -> "امتحان"
+    "MEDICAL" -> "طبي"
+    "DEADLINE" -> "موعد تسليم"
+    else -> code
+}
+
 @Composable
 fun CalendarAndInsightsScreen(
     selectedDateIso: String,
@@ -94,8 +101,8 @@ fun CalendarAndInsightsScreen(
     onTogglePinPlaybook: (dateIso: String, pinned: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var activeTab by remember { mutableIntStateOf(0) } // 0=Calendar, 1=Analytics, 2=Playbook Archive
-    var calendarMode by remember { mutableIntStateOf(0) } // 0=Monthly, 1=Weekly, 2=Agenda
+    var activeTab by remember { mutableIntStateOf(0) } // 0=التقويم, 1=التحليلات, 2=دليل التعديلات
+    var calendarMode by remember { mutableIntStateOf(0) } // 0=شهري, 1=أسبوعي, 2=الأجندة
     var playbookSearch by remember { mutableStateOf("") }
     var showAddEventDialog by remember { mutableStateOf(false) }
 
@@ -109,7 +116,7 @@ fun CalendarAndInsightsScreen(
     ) {
         item {
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                val tabs = listOf("Calendar", "Analytics", "Playbook")
+                val tabs = listOf("التقويم", "التحليلات", "دليل التعديلات")
                 tabs.forEachIndexed { idx, label ->
                     SegmentedButton(
                         selected = activeTab == idx,
@@ -136,13 +143,13 @@ fun CalendarAndInsightsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = { onChangeMonth(-1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Prev month") }
+                                    IconButton(onClick = { onChangeMonth(-1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "الشهر السابق") }
                                     Text(DateUtils.monthYearTitle(calendarYear, calendarMonthZeroBased), style = MaterialTheme.typography.titleMedium)
-                                    IconButton(onClick = { onChangeMonth(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next month") }
+                                    IconButton(onClick = { onChangeMonth(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "الشهر التالي") }
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("Monthly", "Weekly", "Agenda").forEachIndexed { i, label ->
+                                listOf("شهري", "أسبوعي", "الأجندة").forEachIndexed { i, label ->
                                     FilterChip(selected = calendarMode == i, onClick = { calendarMode = i }, label = { Text(label) })
                                 }
                             }
@@ -157,7 +164,7 @@ fun CalendarAndInsightsScreen(
                                                 shape = RoundedCornerShape(14.dp),
                                                 color = statusBgColor(stat?.statusColor ?: DayStatusColor.EMPTY),
                                                 border = if (d == selectedDateIso) BorderStroke(2.dp, SayAmberGold) else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                                modifier = Modifier.width(60.dp).clickable { onSelectDate(d) }
+                                                modifier = Modifier.width(64.dp).clickable { onSelectDate(d) }
                                             ) {
                                                 Column(modifier = Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                                     Text(DateUtils.shortDayLabel(d), style = MaterialTheme.typography.labelSmall)
@@ -170,16 +177,16 @@ fun CalendarAndInsightsScreen(
                                 2 -> {
                                     val agendaEvents = allEvents.sortedBy { it.dateIso }
                                     if (agendaEvents.isEmpty()) {
-                                        Text("No upcoming agenda events.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("مفيش مواعيد مسجلة حالياً.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     } else {
                                         agendaEvents.forEach { ev ->
-                                            Text("• ${ev.dateIso} (${ev.timeLabel}): ${ev.title} [${ev.category}]", style = MaterialTheme.typography.bodySmall)
+                                            Text("• ${ev.dateIso} (${ev.timeLabel}): ${ev.title} [${categoryArabicLabel(ev.category)}]", style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
                                 }
                                 else -> {
                                     Row(modifier = Modifier.fillMaxWidth()) {
-                                        listOf("Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri").forEach { wd ->
+                                        listOf("سبت", "أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة").forEach { wd ->
                                             Text(wd, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                                         }
                                     }
@@ -216,9 +223,9 @@ fun CalendarAndInsightsScreen(
                             }
 
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                LegendDot(SayEmerald, "Complete")
-                                LegendDot(SayYellowModerate, "Moderate")
-                                LegendDot(SayCrimson, "Missed")
+                                LegendDot(SayEmerald, "مكتمل")
+                                LegendDot(SayYellowModerate, "متوسط")
+                                LegendDot(SayCrimson, "فائت")
                             }
                         }
                     }
@@ -227,13 +234,13 @@ fun CalendarAndInsightsScreen(
                 item {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column {
-                            Text("One-Time Events (→ Tier 2 Important)", style = MaterialTheme.typography.titleMedium)
-                            Text("Selected: $selectedDateIso", style = MaterialTheme.typography.bodySmall, color = SayAmberGold)
+                            Text("المواعيد الفردية (تُضاف للمستوى 2)", style = MaterialTheme.typography.titleMedium)
+                            Text("اليوم المختار: $selectedDateIso", style = MaterialTheme.typography.bodySmall, color = SayAmberGold)
                         }
                         Button(onClick = { showAddEventDialog = true }, modifier = Modifier.testTag("add_calendar_event_button")) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add")
+                            Text("إضافة")
                         }
                     }
                 }
@@ -243,7 +250,7 @@ fun CalendarAndInsightsScreen(
                             Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Event, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(modifier = Modifier.width(12.dp))
-                                Text("Add exams, deadlines, or appointments here to inject into Tier 2 without altering your recurring template.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("أضف امتحانات، مشاوير، أو مواعيد تسليم هنا وهتظهر لك تلقائياً في المستوى الثاني لهذا اليوم فقط.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -253,9 +260,9 @@ fun CalendarAndInsightsScreen(
                             Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(ev.title, style = MaterialTheme.typography.titleSmall)
-                                    Text("${ev.dateIso} • ${ev.timeLabel} • ${ev.category}", style = MaterialTheme.typography.bodySmall, color = SayAmberGold)
+                                    Text("${ev.dateIso} • ${ev.timeLabel} • ${categoryArabicLabel(ev.category)}", style = MaterialTheme.typography.bodySmall, color = SayAmberGold)
                                 }
-                                IconButton(onClick = { onDeleteEvent(ev.id) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete event (preserves completed log)") }
+                                IconButton(onClick = { onDeleteEvent(ev.id) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "حذف الموعد") }
                             }
                         }
                     }
@@ -269,24 +276,24 @@ fun CalendarAndInsightsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Insights, contentDescription = null, tint = SayOlivePrimary)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("14-Day Weighted Productivity", style = MaterialTheme.typography.titleMedium)
+                                Text("الإنتاجية الموزونة (آخر 14 يوم)", style = MaterialTheme.typography.titleMedium)
                             }
-                            Text("Formula: Tier 1 (3×), Tier 2 (2×), Tier 3 (1×). Exempt/Fatigued excluded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("المعادلة: الضروري (×3)، المهم (×2)، الإضافي (×1). المهام المعفاة مستبعدة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             val pts = last14DaysStats.filter { it.totalTasks > 0 }.map { ChartPoint(DateUtils.shortDayLabel(it.dateIso), it.productivityPercent.toFloat()) }
-                            SayLineChart(pts, SayOlivePrimary, "%", "Complete tasks to populate your weighted trend graph.")
+                            SayLineChart(pts, SayOlivePrimary, "%", "أنجز مهامك عشان يظهر لك منحنى الإنتاجية.")
                         }
                     }
                 }
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Health Metrics History (Sleep • Hydration • Steps)", style = MaterialTheme.typography.titleMedium)
+                            Text("سجل الصحة (النوم • المياه • الخطوات)", style = MaterialTheme.typography.titleMedium)
                             if (recentSleepLogs.isEmpty()) {
-                                Text("Log sleep, hydration, or steps on Today's dashboard to build streaks.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("سجّل نومك والمياه والخطوات من صفحة اليوم عشان تبدأ المتابعة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             } else {
                                 recentSleepLogs.forEach { log ->
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("${log.dateIso} • ${log.hydrationMl}ml • ${log.steps} steps", style = MaterialTheme.typography.bodySmall)
+                                        Text("${log.dateIso} • ${log.hydrationMl} مل • ${log.steps} خطوة", style = MaterialTheme.typography.bodySmall)
                                         Text(DateUtils.formatDurationHoursMins(log.durationMinutes), fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = SayAmberGold)
                                     }
                                 }
@@ -300,8 +307,8 @@ fun CalendarAndInsightsScreen(
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = SayAmberGold.copy(alpha = 0.12f)), border = BorderStroke(1.dp, SayAmberGold.copy(alpha = 0.45f)), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Playbook & Adjustments Archive • دليل التعديلات", style = MaterialTheme.typography.titleMedium, color = SayAmberGold)
-                            Text("Searchable archive of root causes and next-day adjustments extracted from your nightly 4-point reflections.", style = MaterialTheme.typography.bodySmall)
+                            Text("دليل التعديلات والمراجعات", style = MaterialTheme.typography.titleMedium, color = SayAmberGold)
+                            Text("أرشيف تقدر تبحث فيه عن الأسباب والتعديلات اليومية اللي كتبتها في المراجعة المسائية.", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -310,7 +317,7 @@ fun CalendarAndInsightsScreen(
                         value = playbookSearch,
                         onValueChange = { playbookSearch = it },
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        label = { Text("Search adjustments or root causes") },
+                        label = { Text("ابحث في التعديلات أو الأسباب") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -325,7 +332,7 @@ fun CalendarAndInsightsScreen(
                 if (filtered.isEmpty()) {
                     item {
                         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
-                            Text("No matching Playbook entries yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+                            Text("مفيش تعديلات مسجلة لسه.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
                         }
                     }
                 } else {
@@ -334,14 +341,14 @@ fun CalendarAndInsightsScreen(
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, if (ref.pinnedToPlaybook) SayAmberGold.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outline), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("${ref.dateIso} • ${reason.englishLabel}", style = MaterialTheme.typography.labelSmall, color = SayAmberGold)
+                                    Text("${ref.dateIso} • ${reason.arabicLabel}", style = MaterialTheme.typography.labelSmall, color = SayAmberGold)
                                     IconButton(onClick = { onTogglePinPlaybook(ref.dateIso, !ref.pinnedToPlaybook) }) {
-                                        Icon(if (ref.pinnedToPlaybook) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, contentDescription = "Pin entry", tint = if (ref.pinnedToPlaybook) SayAmberGold else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Icon(if (ref.pinnedToPlaybook) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, contentDescription = "تثبيت التعديل", tint = if (ref.pinnedToPlaybook) SayAmberGold else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                                 Text(ref.singleAdjustment, style = MaterialTheme.typography.titleSmall)
                                 if (ref.missedSummary.isNotBlank()) {
-                                    Text("Missed: ${ref.missedSummary}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("الفائت: ${ref.missedSummary}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -380,26 +387,26 @@ private fun LegendDot(color: Color, label: String) {
 private fun AddCalendarEventDialogV6(defaultDateIso: String, onDismiss: () -> Unit, onSave: (String, String, String, String, String) -> Unit) {
     var dateIso by remember { mutableStateOf(defaultDateIso) }
     var title by remember { mutableStateOf("") }
-    var timeLabel by remember { mutableStateOf("8:00 PM") }
+    var timeLabel by remember { mutableStateOf("20:00") }
     var category by remember { mutableStateOf("DEADLINE") }
     var notes by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New One-Time Event") },
+        title = { Text("إضافة موعد جديد") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = dateIso, onValueChange = { dateIso = it }, label = { Text("Date (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Event title (e.g., Exam / Meeting / Match)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = timeLabel, onValueChange = { timeLabel = it }, label = { Text("Time") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = dateIso, onValueChange = { dateIso = it }, label = { Text("التاريخ (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("عنوان الموعد (مثال: امتحان / مشوار)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = timeLabel, onValueChange = { timeLabel = it }, label = { Text("الوقت") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("DEADLINE", "EXAM", "MEDICAL").forEach { cat ->
-                        FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat) })
+                    listOf("DEADLINE" to "موعد", "EXAM" to "امتحان", "MEDICAL" to "طبي").forEach { (code, label) ->
+                        FilterChip(selected = category == code, onClick = { category = code }, label = { Text(label) })
                     }
                 }
-                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("ملاحظات (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
         },
-        confirmButton = { Button(onClick = { onSave(dateIso, title, timeLabel, category, notes) }, enabled = title.isNotBlank() && dateIso.length == 10) { Text("Save to Tier 2") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        confirmButton = { Button(onClick = { onSave(dateIso, title, timeLabel, category, notes) }, enabled = title.isNotBlank() && dateIso.length == 10) { Text("حفظ في المستوى 2") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
     )
 }

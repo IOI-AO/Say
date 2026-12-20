@@ -249,7 +249,7 @@ fun WalkRunScreen(
                                             onSelectMode(mode)
                                         },
                                         label = {
-                                            Text("${mode.labelAr} • ${mode.labelEn}", maxLines = 1)
+                                            Text(mode.labelAr, maxLines = 1)
                                         },
                                         leadingIcon = {
                                             Icon(
@@ -343,7 +343,7 @@ fun WalkRunScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             WalkMetricTile(
-                                label = "السرعة (Pace)",
+                                label = "الوتيرة",
                                 value = WalkMetricsCalculator.formatPace(walkState.paceSecPerKm),
                                 unit = "د/كم",
                                 accent = SayAmberGold,
@@ -364,7 +364,7 @@ fun WalkRunScreen(
                             WalkMetricTile(
                                 label = "السعرات",
                                 value = walkState.caloriesKcal.toString(),
-                                unit = "kcal",
+                                unit = "سعرة",
                                 accent = Color(0xFF38BDF8),
                                 modifier = Modifier.weight(1f)
                             )
@@ -611,7 +611,7 @@ fun WalkRunScreen(
                         SayLineChart(
                             points = chartPoints,
                             lineColor = SayOlivePrimary,
-                            valueSuffix = " km",
+                            valueSuffix = " كم",
                             emptyText = "سجّل تمرينين أو أكتر علشان يظهر منحنى المسافة",
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -842,7 +842,7 @@ private fun WalkSessionHistoryCard(
                 if (session.laps > 0) {
                     Text("${session.laps} لفة (${session.trackLapLengthMeters}م)", style = MaterialTheme.typography.labelSmall, color = SayAmberGold)
                 }
-                Text("${session.caloriesKcal} kcal", style = MaterialTheme.typography.labelSmall, color = Color(0xFF38BDF8))
+                Text("${session.caloriesKcal} سعرة", style = MaterialTheme.typography.labelSmall, color = Color(0xFF38BDF8))
                 if (symptom != SymptomFlag.NONE) {
                     Text("• ${symptom.labelAr}", style = MaterialTheme.typography.labelSmall, color = if (symptom == SymptomFlag.DIZZINESS) SayCrimson else SayAmberGold)
                 }

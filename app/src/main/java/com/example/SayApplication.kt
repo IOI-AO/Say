@@ -31,6 +31,7 @@ class SayApplication : Application() {
         SayNotificationScheduler.createChannels(this)
         appScope.launch {
             val cfg = preferences.settingsFlow.first()
+            prayerRepository.getTodaySchedule(cityId = cfg.selectedCityId)
             SayNotificationScheduler.scheduleAll(this@SayApplication, cfg.notificationsEnabled, cfg.selectedCityId)
         }
     }

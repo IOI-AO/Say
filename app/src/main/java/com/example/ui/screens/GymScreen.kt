@@ -71,13 +71,13 @@ import com.example.ui.theme.SayOlivePrimary
 import com.example.util.DateUtils
 
 private val DEFAULT_EXERCISES = listOf(
-    "Dumbbell Bench Press" to "Chest",
-    "Incline Dumbbell Press" to "Chest",
-    "Lat Pulldown" to "Back",
-    "Seated Cable Row" to "Back",
-    "Dumbbell Shoulder Press" to "Shoulders",
-    "Goblet / Barbell Squat" to "Legs",
-    "Dumbbell Bicep Curl" to "Arms"
+    "بنش دمبل" to "صدر",
+    "بنش عالي دمبل" to "صدر",
+    "سحب عالي للظهر" to "ظهر",
+    "سحب أرضي كابل" to "ظهر",
+    "كتف دمبل" to "أكتاف",
+    "سكوات" to "أرجل",
+    "بايسبس دمبل" to "ذراعين"
 )
 
 @Composable
@@ -95,8 +95,8 @@ fun GymScreen(
     modifier: Modifier = Modifier
 ) {
     var symptomFlag by remember { mutableStateOf(SymptomFlag.NONE) }
-    var exerciseName by remember { mutableStateOf(selectedExercise ?: "Dumbbell Bench Press") }
-    var muscleGroup by remember { mutableStateOf("Chest") }
+    var exerciseName by remember { mutableStateOf(selectedExercise ?: "بنش دمبل") }
+    var muscleGroup by remember { mutableStateOf("صدر") }
     var weightText by remember { mutableStateOf("20") }
     var setsText by remember { mutableStateOf("3") }
     var repsText by remember { mutableStateOf("10") }
@@ -114,7 +114,7 @@ fun GymScreen(
         (fromLogs + DEFAULT_EXERCISES.map { it.first }).distinct()
     }
     val activeExercise = selectedExercise?.let { ExerciseNormalizer.normalize(it).canonicalName }
-        ?: distinctCanonicalGroups.firstOrNull() ?: "Dumbbell Bench Press"
+        ?: distinctCanonicalGroups.firstOrNull() ?: "بنش دمبل"
     val activeCanonicalId = ExerciseNormalizer.normalize(activeExercise).canonicalId
 
     val chartLogs = remember(allLogs, activeCanonicalId) {
@@ -139,7 +139,7 @@ fun GymScreen(
         item {
             Card(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    Image(painter = painterResource(id = R.drawable.img_gym_header), contentDescription = "Workout header", contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                    Image(painter = painterResource(id = R.drawable.img_gym_header), contentDescription = "خلفية التمرين", contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                     Box(modifier = Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color(0xEB0B1117), Color(0x99121212)))))
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Surface(
@@ -147,15 +147,15 @@ fun GymScreen(
                             color = if (isWorkoutDay) SayOlivePrimary.copy(alpha = 0.25f) else SayAmberGold.copy(alpha = 0.22f)
                         ) {
                             Text(
-                                text = if (isWorkoutDay) "DESIGNATED WORKOUT DAY" else "RECOVERY DAY • ANALYTICS READY",
+                                text = if (isWorkoutDay) "يوم تمرين مسجل" else "يوم استشفاء • التحليلات جاهزة",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isWorkoutDay) SayOlivePrimary else SayAmberGold,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
-                        Text("Workouts & Canonical Progression", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+                        Text("التمرين وتتبع التطور", style = MaterialTheme.typography.headlineSmall, color = Color.White)
                         Text(
-                            "Aliases (e.g., \"DB Bench\" or \"بنش دمبل\") normalize automatically into unified strength curves.",
+                            "الأسماء المتشابهة (زي \"بنش دمبل\" أو \"DB Bench\") بتتجمع تلقائياً في منحنى قوة واحد.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFFCBD5E1)
                         )
@@ -172,7 +172,7 @@ fun GymScreen(
             }
         }
 
-        // Symptom Flag Check-In (FR-5.4)
+        // فحص الأعراض والسلامة
         item {
             Card(
                 colors = CardDefaults.cardColors(
@@ -190,20 +190,20 @@ fun GymScreen(
                             tint = if (shouldBlockLifting) SayCrimson else SayEmerald
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Health & Symptom Check-In", style = MaterialTheme.typography.titleSmall)
+                        Text("فحص الحالة قبل التمرين", style = MaterialTheme.typography.titleSmall)
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(SymptomFlag.entries) { flag ->
                             FilterChip(
                                 selected = symptomFlag == flag,
                                 onClick = { symptomFlag = flag },
-                                label = { Text(flag.labelEn) }
+                                label = { Text(flag.labelAr) }
                             )
                         }
                     }
                     if (shouldBlockLifting) {
                         Text(
-                            "Safety Stop: Dizziness flagged — pause heavy lifting, hydrate, and recover.",
+                            "تنبيه سلامة: فيه دوخة مسجلة — وقّف الأوزان الثقيلة، اشرب مية واستريح شوية.",
                             style = MaterialTheme.typography.bodySmall,
                             color = SayCrimson
                         )
@@ -212,7 +212,7 @@ fun GymScreen(
             }
         }
 
-        // Workout Logger with Canonical Alias Preview (FR-5.5)
+        // تسجيل مجموعة تمرين جديدة
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -221,7 +221,7 @@ fun GymScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Log Exercise Set", style = MaterialTheme.typography.titleMedium)
+                    Text("تسجيل مجموعة تمرين", style = MaterialTheme.typography.titleMedium)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(DEFAULT_EXERCISES) { (name, group) ->
                             FilterChip(
@@ -238,7 +238,7 @@ fun GymScreen(
                     OutlinedTextField(
                         value = exerciseName,
                         onValueChange = { exerciseName = it },
-                        label = { Text("Exercise name or alias (e.g., DB Bench)") },
+                        label = { Text("اسم التمرين (عربي أو إنجليزي)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -248,19 +248,19 @@ fun GymScreen(
                             color = if (previewMatch.confidence >= 0.7f) SayOlivePrimary.copy(alpha = 0.14f) else SayAmberGold.copy(alpha = 0.14f)
                         ) {
                             Text(
-                                text = "Maps to: ${previewMatch.canonicalName} (${previewMatch.muscleGroup}) • ${(previewMatch.confidence * 100).toInt()}% confidence" +
-                                    if (previewMatch.confidence < 0.7f) " — confirm custom name" else "",
+                                text = "التصنيف الموحد: ${previewMatch.canonicalName} (${previewMatch.muscleGroup}) • دقة ${(previewMatch.confidence * 100).toInt()}%" +
+                                    if (previewMatch.confidence < 0.7f) " — اسم مخصص" else "",
                                 style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = weightText, onValueChange = { weightText = it }, label = { Text("Weight (kg)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = setsText, onValueChange = { setsText = it }, label = { Text("Sets") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = repsText, onValueChange = { repsText = it }, label = { Text("Reps") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = weightText, onValueChange = { weightText = it }, label = { Text("الوزن (كجم)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = setsText, onValueChange = { setsText = it }, label = { Text("المجموعات") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = repsText, onValueChange = { repsText = it }, label = { Text("التكرارات") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.weight(1f))
                     }
-                    OutlinedTextField(value = notesText, onValueChange = { notesText = it }, label = { Text("Notes / RPE (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = notesText, onValueChange = { notesText = it }, label = { Text("ملاحظات / شدة التمرين (اختياري)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Button(
                         onClick = {
                             onLogSet(
@@ -279,13 +279,13 @@ fun GymScreen(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (shouldBlockLifting) "Paused (Dizziness Safety Stop)" else "Log Set")
+                        Text(if (shouldBlockLifting) "متوقف مؤقتاً (سلامتك أولاً)" else "حفظ المجموعة")
                     }
                 }
             }
         }
 
-        // Canonical Strength Chart & AI Insights
+        // منحنى التطور وتحليل الذكاء الاصطناعي
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -296,12 +296,12 @@ fun GymScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Progression: $activeExercise", style = MaterialTheme.typography.titleMedium)
+                            Text("تطور: $activeExercise", style = MaterialTheme.typography.titleMedium)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null, tint = if (deltaKg >= 0f) SayOlivePrimary else SayAmberGold, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = if (deltaKg > 0f) "↑ +$deltaKg kg" else if (deltaKg < 0f) "↓ $deltaKg kg" else "Steady / 1 session",
+                                    text = if (deltaKg > 0f) "↑ +$deltaKg كجم" else if (deltaKg < 0f) "↓ $deltaKg كجم" else "ثابت / جلسة واحدة",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (deltaKg >= 0f) SayOlivePrimary else SayAmberGold
                                 )
@@ -310,7 +310,7 @@ fun GymScreen(
                         OutlinedButton(onClick = onAnalyzeAi) {
                             Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("AI Analyze")
+                            Text("تحليل ذكي")
                         }
                     }
 
@@ -323,8 +323,8 @@ fun GymScreen(
                     SayLineChart(
                         points = chartPoints,
                         lineColor = SayOlivePrimary,
-                        valueSuffix = " kg",
-                        emptyText = "Log sets for $activeExercise (or an alias like 'DB Bench') to track progression."
+                        valueSuffix = " كجم",
+                        emptyText = "سجّل مجموعات لتمرين $activeExercise عشان يظهر لك منحنى التطور."
                     )
 
                     if (aiLoading) CircularProgressIndicator(modifier = Modifier.size(24.dp))
@@ -338,14 +338,14 @@ fun GymScreen(
             }
         }
 
-        item { Text("Recent Training Sets", style = MaterialTheme.typography.titleMedium) }
+        item { Text("آخر المجموعات المسجلة", style = MaterialTheme.typography.titleMedium) }
         if (allLogs.isEmpty()) {
             item {
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
                     Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.FitnessCenter, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(modifier = Modifier.width(12.dp))
-                        Text("No workout logs yet.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("لسه مفيش تمارين مسجلة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -354,10 +354,10 @@ fun GymScreen(
                 Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.fillMaxWidth()) {
                     Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("${log.exerciseName} • ${log.weightKg} kg (${log.sets}×${log.reps})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text("${log.dateIso} • ${log.muscleGroup} • [${log.exerciseCanonicalId.ifBlank { "custom" }}]", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${log.exerciseName} • ${log.weightKg} كجم (${log.sets}×${log.reps})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text("${log.dateIso} • ${log.muscleGroup}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        IconButton(onClick = { onDeleteLog(log.id) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "Delete log") }
+                        IconButton(onClick = { onDeleteLog(log.id) }) { Icon(Icons.Default.DeleteOutline, contentDescription = "حذف السجل") }
                     }
                 }
             }

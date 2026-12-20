@@ -75,7 +75,7 @@ data class DashboardUiState(
     val remainingCriticalBlockers: List<String> = emptyList(),
     val sleepLog: SleepLogEntity? = null,
     val reflection: DailyReflectionEntity? = null,
-    val prayerSchedule: DailyPrayerSchedule = AsyutPrayerCalculator.calculate(cityId = "cairo"),
+    val prayerSchedule: DailyPrayerSchedule = AsyutPrayerCalculator.calculate(cityId = "asyut"),
     val activeTemplate: ScheduleTemplateEntity? = null
 )
 
@@ -124,7 +124,8 @@ class SayViewModel(application: Application) : AndroidViewModel(application) {
     val selectedDateIso: StateFlow<String> = _selectedDateIso.asStateFlow()
 
     private val _verseOffset = MutableStateFlow(0)
-    private val _prayerSchedule = MutableStateFlow(AsyutPrayerCalculator.calculate(cityId = "cairo"))
+    private val _prayerSchedule = MutableStateFlow(AsyutPrayerCalculator.calculate(cityId = "asyut"))
+    private var lastSyncedPrayerDate: String = DateUtils.todayIso()
 
     private val _calendarMonth = MutableStateFlow(
         Calendar.getInstance(DateUtils.cairoTimeZone).let {
@@ -255,17 +256,32 @@ class SayViewModel(application: Application) : AndroidViewModel(application) {
         selectDate(DateUtils.todayIso())
         viewModelScope.launch {
             val cfg = prefs.settingsFlow.first()
-            _prayerSchedule.value = app.prayerRepository.getTodaySchedule(cityId = cfg.selectedCityId)
+            syncPrayerTimesInternal(cfg.selectedCityId, cfg.notificationsEnabled)
             if (repo.observeAiMessages().first().isEmpty()) {
                 repo.saveAiMessage(
                     AiMessageEntity(
                         isUser = false,
-                        content = "السلام عليكم! I'm your Sa'y analytics companion. Ask about your weighted productivity, health metrics (sleep, hydration, steps), workout progression, or Playbook adjustments.",
+                        content = "أهلاً بيك في سَعْي! أنا مساعدك الذكي وبحلّل بياناتك الفعلية أول بأول: مهامك اليومية، مواقيت أذان أسيوط التلقائية، جلسات التركيز، المشي والجري على التراك، تمارين الجيم، والنوم والمياه والخطوات.\n\nاسألني مثلاً: \"أبدأ بإيه دلوقتي؟\" أو \"حلّل المشي والجري\" أو \"إمتى الأذان الجاي؟\"",
                         isPlaceholderNotice = true
                     )
                 )
             }
         }
+        // Automatic background refresh every 30 minutes & on midnight rollover while app is open
+        viewModelScope.launch {
+            while (true) {
+                delay(30L * 60L * 1000L)
+                val cfg = prefs.settingsFlow.first()
+                syncPrayerTimesInternal(cfg.selectedCityId, cfg.notificationsEnabled)
+            }
+        }
+    }
+
+    private suspend fun syncPrayerTimesInternal(cityId: String, notificationsEnabled: Boolean) {
+        val today = DateUtils.todayIso()
+        _prayerSchedule.value = app.prayerRepository.getTodaySchedule(dateIso = today, cityId = cityId)
+        lastSyncedPrayerDate = today
+        SayNotificationScheduler.scheduleAll(app, notificationsEnabled, cityId)
     }
 
     // Onboarding & Controlled Rebuild Lifecycle
@@ -308,17 +324,30 @@ class SayViewModel(application: Application) : AndroidViewModel(application) {
 
     fun syncPrayerTimes(cityIdOverride: String? = null) {
         viewModelScope.launch {
-            val cityId = cityIdOverride ?: prefs.settingsFlow.first().selectedCityId
-            _prayerSchedule.value = app.prayerRepository.getTodaySchedule(cityId = cityId)
+            val cfg = prefs.settingsFlow.first()
+            val cityId = cityIdOverride ?: cfg.selectedCityId
+            syncPrayerTimesInternal(cityId, cfg.notificationsEnabled)
+        }
+    }
+
+    fun autoRefreshPrayersIfNeeded() {
+        viewModelScope.launch {
+            val cfg = prefs.settingsFlow.first()
+            val today = DateUtils.todayIso()
+            if (today != lastSyncedPrayerDate || _prayerSchedule.value.sourceLabel.contains("فلكي")) {
+                syncPrayerTimesInternal(cfg.selectedCityId, cfg.notificationsEnabled)
+            } else {
+                // Keep synced silently even on resume so times stay fresh
+                syncPrayerTimesInternal(cfg.selectedCityId, cfg.notificationsEnabled)
+            }
         }
     }
 
     fun selectCity(context: Context, cityId: String) {
         viewModelScope.launch {
             prefs.setSelectedCityId(cityId)
-            _prayerSchedule.value = app.prayerRepository.getTodaySchedule(cityId = cityId)
             val enabled = prefs.settingsFlow.first().notificationsEnabled
-            SayNotificationScheduler.scheduleAll(context, enabled, cityId)
+            syncPrayerTimesInternal(cityId, enabled)
         }
     }
 
@@ -643,9 +672,19 @@ class SayViewModel(application: Application) : AndroidViewModel(application) {
             val prev = stats.dropLast(7)
             val curAvg = if (cur.isNotEmpty()) cur.map { it.productivityPercent }.average().toInt() else dash.weightedPercent
             val prevAvg = if (prev.isNotEmpty()) prev.map { it.productivityPercent }.average().toInt() else curAvg
-            val sleepLabel = dash.sleepLog?.let { DateUtils.formatDurationHoursMins(it.durationMinutes) } ?: "Not logged"
-            val hydrationLabel = dash.sleepLog?.let { "${it.hydrationMl}/${it.hydrationTargetMl} ml" } ?: "0 ml"
-            val stepsLabel = dash.sleepLog?.let { "${it.steps}/${it.stepsTarget} steps" } ?: "0 steps"
+            val sleepLabel = dash.sleepLog?.let { DateUtils.formatDurationHoursMins(it.durationMinutes) } ?: "غير مسجل"
+            val cfg = settings.value
+            val hydrationMl = dash.sleepLog?.hydrationMl ?: 0
+            val steps = dash.sleepLog?.steps ?: 0
+            val hydrationLabel = "$hydrationMl/${cfg.hydrationTargetMl} مل"
+            val stepsLabel = "$steps/${cfg.stepsTarget} خطوة"
+            val allTodayTasks = dash.criticalTasks + dash.importantTasks + dash.optionalTasks
+            val daysWithTasks = cur.filter { it.totalTasks > 0 }
+            val bestDay = daysWithTasks.maxByOrNull { it.productivityPercent }
+                ?.let { "${DateUtils.displayDateHeader(it.dateIso)} (${it.productivityPercent}%)" }
+            val weakestDay = daysWithTasks.minByOrNull { it.productivityPercent }
+                ?.takeIf { daysWithTasks.size >= 2 }
+                ?.let { "${DateUtils.displayDateHeader(it.dateIso)} (${it.productivityPercent}%)" }
 
             val snapshot = UserAnalyticsSnapshot(
                 todayWeightedPercent = dash.weightedPercent,
@@ -659,12 +698,22 @@ class SayViewModel(application: Application) : AndroidViewModel(application) {
                 recentReflections = allReflections.value,
                 sleepDurationLabel = sleepLabel,
                 hydrationLabel = hydrationLabel,
-                stepsLabel = stepsLabel
+                stepsLabel = stepsLabel,
+                todayTasks = allTodayTasks,
+                walkSessions = allWalkSessions.value,
+                prayerSchedule = dash.prayerSchedule,
+                sleepDurationMinutes = dash.sleepLog?.durationMinutes ?: 0,
+                hydrationMl = hydrationMl,
+                hydrationTargetMl = cfg.hydrationTargetMl,
+                steps = steps,
+                stepsTarget = cfg.stepsTarget,
+                bestDaySummary = bestDay,
+                weakestDaySummary = weakestDay
             )
 
             val res = aiRepo.askCompanion(prompt.trim(), snapshot)
             val reply = res.getOrElse {
-                AiInsightResponse(text = "Unable to generate insight: ${it.localizedMessage ?: "Unknown error"}")
+                AiInsightResponse(text = "تعذر تحليل البيانات: ${it.localizedMessage ?: "خطأ غير معروف"}")
             }
             repo.saveAiMessage(
                 AiMessageEntity(
@@ -690,7 +739,7 @@ class SayViewModel(application: Application) : AndroidViewModel(application) {
     fun startDhuhrLockdown(context: Context) {
         val cfg = settings.value
         app.adhanPlayer.playAdhan(cfg.adhanAudioUri)
-        FocusBlockerService.start(context, LockMode.DHUHR_PRAYER, "Dhuhr Prayer", cfg.prayerLockMinutes)
+        FocusBlockerService.start(context, LockMode.DHUHR_PRAYER, "صلاة الظهر", cfg.prayerLockMinutes)
     }
 
     fun stopFocusOrLock(context: Context) {
@@ -718,34 +767,43 @@ class SayViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateDayConfig(config: DayConfigEntity) { viewModelScope.launch { repo.updateDayConfig(config) } }
-    fun addTemplateTask(dayOfWeek: Int, tier: TaskTier, title: String, subtitle: String) {
+    fun addTemplateTask(dayOfWeek: Int, tier: TaskTier, title: String, subtitle: String, applyEveryDay: Boolean = false, targetMinutes: Int = 0) {
         if (title.isBlank()) return
         viewModelScope.launch {
-            repo.addTemplateTask(
-                WeeklyTemplateTaskEntity(
-                    dayOfWeek = dayOfWeek,
-                    tier = tier.name,
-                    title = title.trim(),
-                    subtitle = subtitle.trim(),
-                    subjectTag = "GENERAL",
-                    sortOrder = 80
+            if (applyEveryDay) {
+                repo.addTemplateTaskForAllDays(tier, title, subtitle, targetMinutes)
+            } else {
+                repo.addTemplateTask(
+                    WeeklyTemplateTaskEntity(
+                        dayOfWeek = dayOfWeek,
+                        tier = tier.name,
+                        title = title.trim(),
+                        subtitle = subtitle.trim(),
+                        subjectTag = if (targetMinutes >= 15) "FOCUS" else "GENERAL",
+                        targetMinutes = targetMinutes,
+                        sortOrder = if (tier == TaskTier.CRITICAL) 10 else if (tier == TaskTier.IMPORTANT) 20 else 30
+                    )
                 )
-            )
+            }
+            repo.syncTemplateToDate(_selectedDateIso.value)
         }
     }
+    fun syncTemplateToToday() {
+        viewModelScope.launch { repo.syncTemplateToDate(_selectedDateIso.value) }
+    }
     fun deleteTemplateTask(id: Long) { viewModelScope.launch { repo.deleteTemplateTask(id) } }
-    fun resetWeeklyTemplates() { viewModelScope.launch { repo.resetDefaultWeeklyTemplate() } }
+    fun resetWeeklyTemplates() { viewModelScope.launch { repo.clearAllSchedulesForFreshStart() } }
 
     fun shareExportedJson(context: Context) {
         viewModelScope.launch {
             val json = repo.exportLocalDataJson()
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/json"
-                putExtra(Intent.EXTRA_SUBJECT, "Sa'y v6.0.0 Data Export")
+                putExtra(Intent.EXTRA_SUBJECT, "نسخة احتياطية من تطبيق سَعْي")
                 putExtra(Intent.EXTRA_TEXT, json)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(Intent.createChooser(intent, "Export Sa'y JSON Backup"))
+            context.startActivity(Intent.createChooser(intent, "تصدير بيانات سَعْي (JSON)"))
         }
     }
 
@@ -754,7 +812,7 @@ class SayViewModel(application: Application) : AndroidViewModel(application) {
             repo.wipeAllData()
             prefs.resetAllPreferences()
             selectDate(DateUtils.todayIso())
-            SayNotificationScheduler.scheduleAll(context, true, "cairo")
+            syncPrayerTimesInternal("asyut", true)
         }
     }
 }

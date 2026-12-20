@@ -40,8 +40,8 @@ enum class SymptomFlag(val labelEn: String, val labelAr: String) {
 }
 
 enum class FocusPrayerPolicy(val label: String) {
-    PAUSE_FOCUS("Pause focus countdown"),
-    CONTINUE_BACKGROUND("Continue in background")
+    PAUSE_FOCUS("إيقاف مؤقت للتركيز وقت الصلاة"),
+    CONTINUE_BACKGROUND("استكمال العد في الخلفية")
 }
 
 data class QuranicVerse(

@@ -149,12 +149,12 @@ fun SayLineChart(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "Min: ${formatChartVal(points.minOf { it.value })}$valueSuffix",
+                text = "الأقل: ${formatChartVal(points.minOf { it.value })}$valueSuffix",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "Peak: ${formatChartVal(points.maxOf { it.value })}$valueSuffix",
+                text = "الأعلى: ${formatChartVal(points.maxOf { it.value })}$valueSuffix",
                 style = MaterialTheme.typography.labelSmall,
                 color = lineColor
             )
@@ -264,7 +264,7 @@ private fun formatChartVal(v: Float): String {
 
 @Composable
 fun FirebasePlaceholderBanner(
-    notice: String = "Sample AI Insights (Offline Mode) — Enable Firebase in AI Studio to connect live Gemini AI.",
+    notice: String = "مساعد سَعْي الذكي — يعمل محلياً بدون إنترنت ويحلّل بياناتك الفعلية أولاً بأول.",
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -279,7 +279,7 @@ fun FirebasePlaceholderBanner(
         ) {
             Icon(
                 imageVector = Icons.Default.Info,
-                contentDescription = "AI mode notice",
+                contentDescription = "معلومة المساعد الذكي",
                 tint = SayAmberGold,
                 modifier = Modifier.size(18.dp)
             )
@@ -351,14 +351,14 @@ fun FocusShieldDialog(
                 ) {
                     Icon(
                         imageVector = if (isDhuhr) Icons.Default.Mosque else Icons.Default.Shield,
-                        contentDescription = if (isDhuhr) "Dhuhr Prayer Lockdown" else "Focus Shield Active",
+                        contentDescription = if (isDhuhr) "قفل صلاة الظهر" else "درع التركيز نشط",
                         tint = if (isDhuhr) SayAmberGold else SayOlivePrimary,
                         modifier = Modifier.size(40.dp)
                     )
                 }
 
                 Text(
-                    text = if (isDhuhr) "صلاة الظهر • Dhuhr Lockdown" else "Focus Shield • ${state.subject}",
+                    text = if (isDhuhr) "صلاة الظهر — وقت الطمأنينة" else "درع التركيز • ${state.subject}",
                     style = MaterialTheme.typography.headlineMedium,
                     color = Color.White,
                     textAlign = TextAlign.Center
@@ -384,27 +384,27 @@ fun FocusShieldDialog(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.Call,
-                                contentDescription = "Calls allowed",
+                                contentDescription = "المكالمات متاحة",
                                 tint = SayEmerald,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Phone calls remain active & unaffected",
+                                text = "المكالمات الهاتفية والطوارئ متاحة ولا تتأثر",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color(0xFFE2E8F0)
                             )
                         }
                         if (!isDhuhr) {
                             Text(
-                                text = "Distracting apps blocked: ${state.blockedAttempts} attempt(s) intercepted" +
-                                    (state.lastBlockedApp?.let { " (last: $it)" } ?: ""),
+                                text = "محاولات التشتت المحجوبة: ${state.blockedAttempts}" +
+                                    (state.lastBlockedApp?.let { " (الأخير: $it)" } ?: ""),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF94A3B8)
                             )
                         } else {
                             Text(
-                                text = "Step away from screens for uninterrupted prayer & dhikr.",
+                                text = "ابعد عن الشاشة دلوقتي وصلّي بهدوء واطمئنان.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF94A3B8)
                             )
@@ -413,9 +413,9 @@ fun FocusShieldDialog(
                                 val ps = state.pausedFocusRemainingSeconds % 60
                                 Text(
                                     text = if (state.backgroundFocusRunning) {
-                                        "Focus (${state.pausedFocusSubject}) continuing in background: %02d:%02d".format(pm, ps)
+                                        "جلسة التركيز (${state.pausedFocusSubject}) مستمرة في الخلفية: %02d:%02d".format(pm, ps)
                                     } else {
-                                        "Focus (${state.pausedFocusSubject}) paused safely at %02d:%02d — resumes after lock.".format(pm, ps)
+                                        "تم إيقاف التركيز (${state.pausedFocusSubject}) مؤقتاً عند %02d:%02d وهيكمل بعد القفل.".format(pm, ps)
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = SayOlivePrimary
@@ -432,7 +432,7 @@ fun FocusShieldDialog(
                     ) {
                         Icon(Icons.Default.VolumeOff, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Mute Adhan Audio")
+                        Text("كتم صوت الأذان")
                     }
                 }
 
@@ -449,7 +449,7 @@ fun FocusShieldDialog(
                 ) {
                     Icon(Icons.Default.Stop, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (isDhuhr) "End Dhuhr Lockdown Early" else "End Focus Session")
+                    Text(if (isDhuhr) "إنهاء قفل الظهر مبكراً" else "إنهاء جلسة التركيز")
                 }
             }
         }

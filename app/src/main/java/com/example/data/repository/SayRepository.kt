@@ -94,7 +94,17 @@ class SayRepository(private val dao: SayDao) {
 
     suspend fun ensureInitializedAndMaterializeDate(dateIso: String) {
         if (dao.countDayConfigs() == 0) {
-            applyBlueprint(ScheduleCompiler.buildFromStarter(StarterProfile.STUDENT), rebuildToday = false)
+            // Clean slate: initialize only bare Arabic day configurations with NO pre-made tasks
+            val bareDays = listOf(
+                DayConfigEntity(6, "السبت", "السبت", false, false, "07:00"),
+                DayConfigEntity(7, "الأحد", "الأحد", false, false, "07:00"),
+                DayConfigEntity(1, "الإثنين", "الإثنين", false, false, "07:00"),
+                DayConfigEntity(2, "الثلاثاء", "الثلاثاء", false, false, "07:00"),
+                DayConfigEntity(3, "الأربعاء", "الأربعاء", false, false, "07:00"),
+                DayConfigEntity(4, "الخميس", "الخميس", false, false, "07:00"),
+                DayConfigEntity(5, "الجمعة", "الجمعة", false, false, "07:00")
+            )
+            dao.insertDayConfigs(bareDays)
         }
         val existingCount = dao.countTasksForDate(dateIso)
         if (existingCount == 0) {
@@ -255,9 +265,7 @@ class SayRepository(private val dao: SayDao) {
     }
 
     suspend fun deleteTaskIfAllowed(task: DailyTaskEntity) {
-        if (!task.isMandatoryCore) {
-            dao.deleteTaskById(task.id)
-        }
+        dao.deleteTaskById(task.id)
     }
 
     suspend fun addCalendarEvent(
@@ -406,12 +414,54 @@ class SayRepository(private val dao: SayDao) {
         dao.insertTemplateTask(task)
     }
 
+    suspend fun addTemplateTaskForAllDays(tier: TaskTier, title: String, subtitle: String, targetMinutes: Int = 0) {
+        val list = (1..7).map { dow ->
+            WeeklyTemplateTaskEntity(
+                dayOfWeek = dow,
+                tier = tier.name,
+                title = title.trim(),
+                subtitle = subtitle.trim(),
+                subjectTag = if (targetMinutes >= 15) "FOCUS" else "GENERAL",
+                targetMinutes = targetMinutes,
+                sortOrder = if (tier == TaskTier.CRITICAL) 10 else if (tier == TaskTier.IMPORTANT) 20 else 30
+            )
+        }
+        dao.insertTemplateTasks(list)
+    }
+
+    suspend fun syncTemplateToDate(dateIso: String) {
+        val isoDow = DateUtils.isoDayOfWeek(dateIso)
+        val templates = dao.getTemplateTasksForDay(isoDow)
+        val existingTitles = dao.getAllTasksOnce().filter { it.dateIso == dateIso }.map { it.title }.toSet()
+        val toAdd = templates.filter { it.title !in existingTitles }.map { tpl ->
+            DailyTaskEntity(
+                dateIso = dateIso,
+                timezoneId = DateUtils.activeTimezoneId(),
+                updatedAtUtc = DateUtils.utcNowIso(),
+                title = tpl.title,
+                subtitle = tpl.subtitle,
+                tier = tpl.tier,
+                isMandatoryCore = tpl.tier == TaskTier.CRITICAL.name,
+                subjectTag = tpl.subjectTag,
+                targetMinutes = tpl.targetMinutes,
+                sortOrder = tpl.sortOrder
+            )
+        }
+        if (toAdd.isNotEmpty()) dao.insertTasks(toAdd)
+    }
+
     suspend fun deleteTemplateTask(id: Long) {
         dao.deleteTemplateTaskById(id)
     }
 
+    suspend fun clearAllSchedulesForFreshStart() {
+        dao.clearTemplateTasks()
+        dao.wipeAllTemplates()
+        dao.deletePendingUncompletedTasksForDate(DateUtils.todayIso())
+    }
+
     suspend fun resetDefaultWeeklyTemplate() {
-        applyBlueprint(ScheduleCompiler.buildFromStarter(StarterProfile.STUDENT), rebuildToday = true)
+        clearAllSchedulesForFreshStart()
     }
 
     suspend fun exportLocalDataJson(): String {

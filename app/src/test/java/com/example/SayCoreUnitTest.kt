@@ -112,8 +112,60 @@ class SayCoreUnitTest {
         )
         val result = repo.analyzeGymProgress("DB Bench", logs).getOrThrow()
         assertTrue(result.isPlaceholder)
-        assertTrue(result.text.contains("+2.5 kg"))
-        assertTrue(result.text.contains("bench_press_db"))
+        assertTrue(result.text.contains("+2.5 كجم"))
+        assertTrue(result.text.contains("بنْش دمبل") || result.text.contains("bench_press_db") || result.text.contains("تطور"))
+    }
+
+    @Test
+    fun `asyut is default first supported prayer city and returns arabic labels`() {
+        val defaultCity = com.example.prayer.SupportedPrayerCities.all.first()
+        assertEquals("asyut", defaultCity.id)
+        assertEquals("أسيوط", defaultCity.nameAr)
+
+        val schedule = AsyutPrayerCalculator.calculate(dateIso = "2026-12-20")
+        assertTrue(schedule.cityLabel.contains("أسيوط"))
+        assertTrue(schedule.sourceLabel.contains("تلقائي"))
+    }
+
+    @Test
+    fun `smart arabic ai coach handles daily plan, prayer, walk-run, and empty schedule compiler`() = runTest {
+        val repo = PlaceholderAiRepository()
+        val prayer = AsyutPrayerCalculator.calculate("2026-12-20", "asyut")
+        val snapshot = com.example.ai.UserAnalyticsSnapshot(
+            todayWeightedPercent = 50,
+            criticalCompleted = 1,
+            criticalTotal = 2,
+            exemptCountToday = 0,
+            weeklyProductivityPercent = 72,
+            previousWeekProductivityPercent = 65,
+            totalFocusMinutesThisWeek = 180,
+            gymLogs = emptyList(),
+            recentReflections = emptyList(),
+            sleepDurationLabel = "7 س 0 د",
+            hydrationLabel = "1500 / 2500 مل",
+            stepsLabel = "4000 / 8000",
+            todayTasks = listOf(
+                DailyTaskEntity(id = 1, dateIso = "2026-12-20", title = "مذاكرة", tier = TaskTier.CRITICAL.name, completionState = TaskCompletionState.PENDING.name, isCompleted = false)
+            ),
+            prayerSchedule = prayer,
+            hydrationMl = 1500,
+            hydrationTargetMl = 2500,
+            steps = 4000,
+            stepsTarget = 8000
+        )
+
+        val planReply = repo.askCompanion("أبدأ بإيه دلوقتي؟", snapshot).getOrThrow()
+        assertTrue(planReply.text.contains("مذاكرة"))
+
+        val prayerReply = repo.askCompanion("إمتى الأذان الجاي؟", snapshot).getOrThrow()
+        assertTrue(prayerReply.text.contains("أسيوط"))
+
+        val healthReply = repo.askCompanion("تحليل النوم والمياه والخطوات", snapshot).getOrThrow()
+        assertTrue(healthReply.text.contains("1000") || healthReply.text.contains("4000"))
+
+        val emptyCompile = ScheduleCompiler.compileFromRawText("")
+        assertTrue(emptyCompile.templateTasks.isEmpty())
+        assertTrue(emptyCompile.warnings.any { it.severity == "WARNING" })
     }
 
     @Test

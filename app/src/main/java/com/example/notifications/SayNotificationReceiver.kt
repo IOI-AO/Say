@@ -55,26 +55,25 @@ class SayNotificationReceiver : BroadcastReceiver() {
         }
 
         val app = context.applicationContext as? SayApplication
-        if (triggersDhuhrLock && app != null) {
+        if (app != null) {
             val pendingResult = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     val settings = app.preferences.settingsFlow.first()
-                    app.adhanPlayer.playAdhan(settings.adhanAudioUri)
-                    FocusBlockerService.start(
-                        context = context,
-                        mode = LockMode.DHUHR_PRAYER,
-                        subject = "Dhuhr Prayer",
-                        minutes = settings.prayerLockMinutes
-                    )
+                    if (triggersDhuhrLock) {
+                        app.adhanPlayer.playAdhan(settings.adhanAudioUri)
+                        FocusBlockerService.start(
+                            context = context,
+                            mode = LockMode.DHUHR_PRAYER,
+                            subject = "صلاة الظهر",
+                            minutes = settings.prayerLockMinutes
+                        )
+                    }
+                    SayNotificationScheduler.scheduleAll(context, settings.notificationsEnabled, settings.selectedCityId)
                 } finally {
-                    val cfg = app.preferences.settingsFlow.first()
-                    SayNotificationScheduler.scheduleAll(context, cfg.notificationsEnabled, cfg.selectedCityId)
                     pendingResult.finish()
                 }
             }
-        } else {
-            SayNotificationScheduler.scheduleAll(context, true)
         }
     }
 

@@ -41,14 +41,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -123,7 +130,27 @@ fun SayAppRoot(
             navController.navigate(ROUTE_WALK_RUN) { launchSingleTop = true }
         }
     }
+    val openScheduleBuilder: () -> Unit = {
+        navController.navigate(SayDestination.COACH.route) {
+            popUpTo(SayDestination.TODAY.route) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
+    // Automatically refresh Asyut prayer times whenever the app returns to foreground
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.autoRefreshPrayersIfNeeded()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
     SayTheme(darkTheme = settings.darkMode) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useRail = maxWidth >= 600.dp
@@ -139,7 +166,7 @@ fun SayAppRoot(
                                     onClick = { navController.popBackStack() },
                                     modifier = Modifier.size(48.dp).testTag("walk_back_button")
                                 ) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
                                 }
                             }
                         },
@@ -153,7 +180,7 @@ fun SayAppRoot(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    if (isOnWalkScreen) "المشي والجري" else "سَعْي | Sa'y",
+                                    if (isOnWalkScreen) "المشي والجري" else "سَعْي",
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -194,7 +221,7 @@ fun SayAppRoot(
                                     ) {
                                         Icon(
                                             Icons.AutoMirrored.Filled.DirectionsRun,
-                                            contentDescription = "Walk & Run workout",
+                                            contentDescription = "صفحة المشي والجري",
                                             tint = SayEmerald
                                         )
                                     }
@@ -205,7 +232,7 @@ fun SayAppRoot(
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier.padding(end = 12.dp)
                             ) {
-                                Text("v6.0", style = MaterialTheme.typography.labelSmall, color = SayAmberGold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                Text("أسيوط", style = MaterialTheme.typography.labelSmall, color = SayAmberGold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                             }
                         }
                     )
@@ -287,7 +314,8 @@ fun SayAppRoot(
                                     onOpenOnboarding = viewModel::openOnboarding,
                                     onAddRewardOption = viewModel::addRewardOption,
                                     onRemoveRewardOption = viewModel::removeRewardOption,
-                                    onOpenWalkRun = openWalkScreen
+                                    onOpenWalkRun = openWalkScreen,
+                                    onOpenScheduleBuilder = openScheduleBuilder
                                 )
                             }
                             composable(SayDestination.FOCUS.route) {
@@ -376,6 +404,7 @@ fun SayAppRoot(
                                     onToggleNotifications = { enabled -> viewModel.setNotificationsEnabled(context, enabled) },
                                     onUpdateDayConfig = viewModel::updateDayConfig,
                                     onAddTemplateTask = viewModel::addTemplateTask,
+                                    onSyncTemplateToToday = viewModel::syncTemplateToToday,
                                     onDeleteTemplateTask = viewModel::deleteTemplateTask,
                                     onResetWeeklyTemplate = viewModel::resetWeeklyTemplates,
                                     onExportData = { viewModel.shareExportedJson(context) },
@@ -403,5 +432,6 @@ fun SayAppRoot(
                 onStopAdhan = viewModel::stopAdhan
             )
         }
+    }
     }
 }
