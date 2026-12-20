@@ -16,8 +16,9 @@ android {
     applicationId = "com.aistudio.saylife.kmzxpq"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    val ciBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+    versionCode = if (ciBuildNumber != null && ciBuildNumber > 0) ciBuildNumber + 1 else 2
+    versionName = if (ciBuildNumber != null && ciBuildNumber > 0) "2.0.$ciBuildNumber" else "2.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
