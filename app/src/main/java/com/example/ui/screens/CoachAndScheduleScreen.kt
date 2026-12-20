@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -47,6 +48,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -82,6 +84,8 @@ import com.example.ui.components.FirebasePlaceholderBanner
 import com.example.ui.theme.SayAmberGold
 import com.example.ui.theme.SayCrimson
 import com.example.ui.theme.SayOlivePrimary
+import com.example.update.AppUpdateManager
+import com.example.update.AppUpdateUiState
 
 @Composable
 fun CoachAndScheduleScreen(
@@ -103,6 +107,9 @@ fun CoachAndScheduleScreen(
     onResetWeeklyTemplate: () -> Unit,
     onExportData: () -> Unit,
     onWipeAllData: () -> Unit,
+    updateState: AppUpdateUiState = AppUpdateUiState(),
+    onCheckForUpdates: () -> Unit = {},
+    onStartUpdate: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -345,6 +352,78 @@ fun CoachAndScheduleScreen(
                                     Icon(Icons.Default.BatteryChargingFull, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text("إعدادات البطارية (لضمان دقة الأذان)")
+                                }
+                            }
+                        }
+                    }
+
+                    // تحديثات التطبيق التلقائية من GitHub
+                    item {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(
+                                1.dp,
+                                if (updateState.availableUpdate != null) SayAmberGold else MaterialTheme.colorScheme.outline
+                            ),
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("app_updates_card")
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = SayAmberGold)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("تحديثات التطبيق المباشرة", style = MaterialTheme.typography.titleMedium)
+                                }
+                                Text(
+                                    text = "الإصدار الحالي: ${updateState.currentVersionName} (بناء ${updateState.currentVersionCode})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                updateState.statusMessage?.let { msg ->
+                                    Text(msg, style = MaterialTheme.typography.bodySmall, color = SayOlivePrimary)
+                                }
+                                updateState.errorMessage?.let { err ->
+                                    Text(err, style = MaterialTheme.typography.bodySmall, color = SayCrimson)
+                                }
+                                if (updateState.isDownloading) {
+                                    LinearProgressIndicator(
+                                        progress = { updateState.downloadProgress },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = onCheckForUpdates,
+                                        enabled = !updateState.isChecking && !updateState.isDownloading,
+                                        modifier = Modifier.weight(1f).testTag("check_updates_button")
+                                    ) {
+                                        if (updateState.isChecking) {
+                                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                        } else {
+                                            Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        }
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("فحص التحديثات", maxLines = 1, fontSize = 12.sp)
+                                    }
+                                    if (updateState.availableUpdate != null) {
+                                        Button(
+                                            onClick = {
+                                                if (updateState.needsInstallPermission) {
+                                                    AppUpdateManager.openInstallPermissionSettings(context)
+                                                } else {
+                                                    onStartUpdate()
+                                                }
+                                            },
+                                            enabled = !updateState.isDownloading,
+                                            modifier = Modifier.weight(1f).testTag("install_update_button")
+                                        ) {
+                                            Text(
+                                                if (updateState.needsInstallPermission) "السماح بالتثبيت" else "تحديث الآن",
+                                                maxLines = 1,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

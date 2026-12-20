@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -64,3 +67,16 @@ jobs:
           name: Say-Debug-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      - name: Publish GitHub Release for In-App Auto-Update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v2.0.${{ github.run_number }}"
+          cp app/build/outputs/apk/debug/app-debug.apk say-app.apk
+          NOTES="تحديث جديد لتطبيق سَعْي (${TAG}) — بناء رقم $((GITHUB_RUN_NUMBER + 1))."
+          gh release delete "$TAG" --yes 2>/dev/null || true
+          gh release create "$TAG" say-app.apk \
+            --title "سَعْي $TAG" \
+            --notes "$NOTES" \
+            --latest

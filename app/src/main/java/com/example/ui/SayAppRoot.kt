@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -27,10 +28,13 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -39,6 +43,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -72,9 +77,11 @@ import com.example.ui.screens.GymScreen
 import com.example.ui.screens.WalkRunScreen
 import com.example.domain.WalkMetricsCalculator
 import com.example.ui.theme.SayAmberGold
+import com.example.ui.theme.SayCrimson
 import com.example.ui.theme.SayEmerald
 import com.example.ui.theme.SayTheme
 import com.example.ui.viewmodel.SayViewModel
+import com.example.update.AppUpdateManager
 
 private const val ROUTE_WALK_RUN = "walk"
 
@@ -120,6 +127,7 @@ fun SayAppRoot(
     val compilerPreview by viewModel.compilerPreview.collectAsStateWithLifecycle()
     val walkState by viewModel.walkState.collectAsStateWithLifecycle()
     val walkSessions by viewModel.allWalkSessions.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
@@ -144,6 +152,7 @@ fun SayAppRoot(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.autoRefreshPrayersIfNeeded()
+                viewModel.onResumeCheckPendingInstall(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -408,7 +417,10 @@ fun SayAppRoot(
                                     onDeleteTemplateTask = viewModel::deleteTemplateTask,
                                     onResetWeeklyTemplate = viewModel::resetWeeklyTemplates,
                                     onExportData = { viewModel.shareExportedJson(context) },
-                                    onWipeAllData = { viewModel.wipeAllLocalData(context) }
+                                    onWipeAllData = { viewModel.wipeAllLocalData(context) },
+                                    updateState = updateState,
+                                    onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },
+                                    onStartUpdate = { viewModel.downloadAndInstallUpdate(context) }
                                 )
                             }
                         }
@@ -431,6 +443,78 @@ fun SayAppRoot(
                 onStopSession = { viewModel.stopFocusOrLock(context) },
                 onStopAdhan = viewModel::stopAdhan
             )
+
+            val pendingRelease = updateState.availableUpdate
+            if (updateState.showDialog && pendingRelease != null) {
+                AlertDialog(
+                    onDismissRequest = { if (!updateState.isDownloading) viewModel.dismissUpdateDialog() },
+                    title = { Text("تحديث جديد متاح (${pendingRelease.tagName})") },
+                    text = {
+                        androidx.compose.foundation.layout.Column(
+                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                pendingRelease.releaseNotes.ifBlank {
+                                    "فيه نسخة أحدث من تطبيق سَعْي جاهزة للتثبيت فوق النسخة الحالية من غير ما تمسح التطبيق."
+                                },
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            updateState.statusMessage?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = SayEmerald)
+                            }
+                            updateState.errorMessage?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = SayCrimson)
+                            }
+                            if (updateState.isDownloading) {
+                                LinearProgressIndicator(
+                                    progress = { updateState.downloadProgress },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text(
+                                    "${(updateState.downloadProgress * 100).toInt()}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SayAmberGold
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                if (updateState.needsInstallPermission) {
+                                    AppUpdateManager.openInstallPermissionSettings(context)
+                                } else {
+                                    viewModel.downloadAndInstallUpdate(context)
+                                }
+                            },
+                            enabled = !updateState.isDownloading,
+                            modifier = Modifier.testTag("dialog_update_now_button")
+                        ) {
+                            Text(
+                                when {
+                                    updateState.isDownloading -> "جاري التحميل..."
+                                    updateState.needsInstallPermission -> "السماح بالتثبيت"
+                                    updateState.downloadedApkFile != null -> "تثبيت التحديث"
+                                    else -> "تحديث الآن"
+                                }
+                            )
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = {
+                                if (updateState.errorMessage != null) {
+                                    AppUpdateManager.openReleasesInBrowser(context, pendingRelease.htmlUrl)
+                                }
+                                viewModel.dismissUpdateDialog()
+                            },
+                            enabled = !updateState.isDownloading
+                        ) {
+                            Text(if (updateState.errorMessage != null) "فتح في المتصفح" else "لاحقاً")
+                        }
+                    }
+                )
+            }
         }
     }
     }

@@ -193,4 +193,13 @@ class SayCoreUnitTest {
         assertEquals("05:09", WalkMetricsCalculator.formatElapsed(309))
         assertEquals("1:02:05", WalkMetricsCalculator.formatElapsed(3725))
     }
+
+    @Test
+    fun `app update manager compares ci release tags and version codes accurately`() {
+        assertEquals(6, com.example.update.AppUpdateManager.estimateVersionCodeFromTag("v2.0.5"))
+        assertTrue(com.example.update.AppUpdateManager.isRemoteNewer("v2.0.5", installedVersionName = "2.0.3", installedVersionCode = 4))
+        assertFalse(com.example.update.AppUpdateManager.isRemoteNewer("v2.0.3", installedVersionName = "2.0.3", installedVersionCode = 4))
+        assertFalse(com.example.update.AppUpdateManager.isRemoteNewer("v2.0.2", installedVersionName = "2.0.3", installedVersionCode = 4))
+        assertTrue(com.example.update.AppUpdateManager.isRemoteNewer("v2.0.10", installedVersionName = "2.0.9", installedVersionCode = 10))
+    }
 }

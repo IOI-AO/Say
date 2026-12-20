@@ -42,6 +42,8 @@ import com.example.focus.LockMode
 import com.example.notifications.SayNotificationScheduler
 import com.example.prayer.AsyutPrayerCalculator
 import com.example.prayer.DailyPrayerSchedule
+import com.example.update.AppUpdateManager
+import com.example.update.AppUpdateUiState
 import com.example.util.DateUtils
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -151,6 +153,9 @@ class SayViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _showOnboardingSheet = MutableStateFlow(false)
     val showOnboardingSheet: StateFlow<Boolean> = _showOnboardingSheet.asStateFlow()
+
+    private val _updateState = MutableStateFlow(AppUpdateUiState())
+    val updateState: StateFlow<AppUpdateUiState> = _updateState.asStateFlow()
 
     val settings: StateFlow<SaySettingsState> = prefs.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SaySettingsState())
@@ -267,6 +272,8 @@ class SayViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
+        // Automatic silent update check against GitHub Releases
+        checkForUpdates(manual = false)
         // Automatic background refresh every 30 minutes & on midnight rollover while app is open
         viewModelScope.launch {
             while (true) {
@@ -814,5 +821,126 @@ class SayViewModel(application: Application) : AndroidViewModel(application) {
             selectDate(DateUtils.todayIso())
             syncPrayerTimesInternal("asyut", true)
         }
+    }
+
+    // In-App GitHub Releases Updater
+    fun checkForUpdates(manual: Boolean = true) {
+        if (_updateState.value.isChecking || _updateState.value.isDownloading) return
+        _updateState.update {
+            it.copy(
+                isChecking = true,
+                errorMessage = null,
+                statusMessage = if (manual) "جاري البحث عن تحديث جديد..." else it.statusMessage
+            )
+        }
+        viewModelScope.launch {
+            val result = AppUpdateManager.checkLatestRelease()
+            result.onSuccess { release ->
+                if (release != null) {
+                    _updateState.update {
+                        it.copy(
+                            isChecking = false,
+                            availableUpdate = release,
+                            showDialog = true,
+                            errorMessage = null,
+                            statusMessage = "فيه تحديث جديد متاح: ${release.tagName}"
+                        )
+                    }
+                } else {
+                    _updateState.update {
+                        it.copy(
+                            isChecking = false,
+                            availableUpdate = null,
+                            errorMessage = null,
+                            statusMessage = if (manual) "أنت على أحدث نسخة حالياً." else null
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                _updateState.update {
+                    it.copy(
+                        isChecking = false,
+                        errorMessage = if (manual) err.message else null,
+                        statusMessage = null
+                    )
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate(context: Context) {
+        val current = _updateState.value
+        val existingFile = current.downloadedApkFile
+        if (existingFile != null && existingFile.exists()) {
+            triggerApkInstallOrPermission(context, existingFile)
+            return
+        }
+        val release = current.availableUpdate ?: return
+        if (current.isDownloading) return
+
+        _updateState.update {
+            it.copy(
+                isDownloading = true,
+                downloadProgress = 0f,
+                errorMessage = null,
+                needsInstallPermission = false,
+                statusMessage = "جاري تحميل التحديث ${release.tagName}..."
+            )
+        }
+        viewModelScope.launch {
+            val result = AppUpdateManager.downloadApk(context, release) { progress ->
+                _updateState.update { it.copy(downloadProgress = progress) }
+            }
+            result.onSuccess { file ->
+                _updateState.update {
+                    it.copy(
+                        isDownloading = false,
+                        downloadProgress = 1f,
+                        downloadedApkFile = file,
+                        statusMessage = "تم تحميل التحديث — جاهز للتثبيت."
+                    )
+                }
+                triggerApkInstallOrPermission(context, file)
+            }.onFailure { err ->
+                _updateState.update {
+                    it.copy(
+                        isDownloading = false,
+                        errorMessage = err.message ?: "فشل تحميل التحديث.",
+                        statusMessage = null
+                    )
+                }
+            }
+        }
+    }
+
+    private fun triggerApkInstallOrPermission(context: Context, apkFile: java.io.File) {
+        if (!AppUpdateManager.canInstallPackages(context)) {
+            _updateState.update {
+                it.copy(
+                    needsInstallPermission = true,
+                    statusMessage = "اسمح بتثبيت التطبيقات من هذا المصدر عشان التحديث يبدأ."
+                )
+            }
+            return
+        }
+        val launched = AppUpdateManager.launchApkInstaller(context, apkFile)
+        _updateState.update {
+            it.copy(
+                needsInstallPermission = false,
+                errorMessage = if (launched) null else "تعذر فتح مُثبّت النظام. افتح صفحة الإصدارات وحمّله يدوياً."
+            )
+        }
+    }
+
+    fun onResumeCheckPendingInstall(context: Context) {
+        val current = _updateState.value
+        val pendingFile = current.downloadedApkFile
+        if (current.needsInstallPermission && pendingFile != null && pendingFile.exists() && AppUpdateManager.canInstallPackages(context)) {
+            triggerApkInstallOrPermission(context, pendingFile)
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _updateState.update { it.copy(showDialog = false) }
     }
 }
