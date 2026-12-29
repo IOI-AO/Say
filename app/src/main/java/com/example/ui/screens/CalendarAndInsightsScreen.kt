@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,9 +28,14 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.PlaylistAddCheck
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,7 +44,9 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -47,8 +55,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,14 +69,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.CalendarEventEntity
 import com.example.data.local.DailyReflectionEntity
 import com.example.data.local.FailureReason
 import com.example.data.local.SleepLogEntity
+import com.example.data.local.StudyPlanEntity
+import com.example.data.local.StudyPlanItemEntity
 import com.example.data.repository.DailyOverviewStats
 import com.example.data.repository.DayStatusColor
+import com.example.domain.StudyPlanParser
 import com.example.ui.components.ChartPoint
 import com.example.ui.components.SayLineChart
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -99,12 +113,32 @@ fun CalendarAndInsightsScreen(
     onAddEvent: (dateIso: String, title: String, timeLabel: String, category: String, notes: String) -> Unit,
     onDeleteEvent: (Long) -> Unit,
     onTogglePinPlaybook: (dateIso: String, pinned: Boolean) -> Unit,
+    studyPlans: List<StudyPlanEntity> = emptyList(),
+    studyPlanItems: List<StudyPlanItemEntity> = emptyList(),
+    initialTab: Int = 0,
+    onConsumeInitialTab: () -> Unit = {},
+    onCreateStudyPlan: (title: String, startDateIso: String, rawDaysText: String, notes: String) -> Unit = { _, _, _, _ -> },
+    onAddStudyPlanDay: (StudyPlanEntity, Int, String, String) -> Unit = { _, _, _, _ -> },
+    onToggleStudyPlanItem: (StudyPlanItemEntity) -> Unit = {},
+    onDeleteStudyPlanItem: (Long) -> Unit = {},
+    onDeleteStudyPlan: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var activeTab by remember { mutableIntStateOf(0) } // 0=التقويم, 1=التحليلات, 2=دليل التعديلات
+    var activeTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 3)) } // 0=التقويم, 1=الخطط, 2=التحليلات, 3=الدليل
     var calendarMode by remember { mutableIntStateOf(0) } // 0=شهري, 1=أسبوعي, 2=الأجندة
     var playbookSearch by remember { mutableStateOf("") }
     var showAddEventDialog by remember { mutableStateOf(false) }
+    var showCreatePlanDialog by remember { mutableStateOf(false) }
+    var addDayTargetPlan by remember { mutableStateOf<StudyPlanEntity?>(null) }
+    var deleteConfirmPlan by remember { mutableStateOf<StudyPlanEntity?>(null) }
+    val expandedPlanIds = remember { mutableStateMapOf<Long, Boolean>() }
+
+    LaunchedEffect(initialTab) {
+        if (initialTab != 0) {
+            activeTab = initialTab.coerceIn(0, 3)
+            onConsumeInitialTab()
+        }
+    }
 
     val monthDates = remember(calendarYear, calendarMonthZeroBased) { DateUtils.monthDates(calendarYear, calendarMonthZeroBased) }
     val startOffset = remember(calendarYear, calendarMonthZeroBased) { DateUtils.firstWeekdayOffsetSaturdayStart(calendarYear, calendarMonthZeroBased) }
@@ -116,13 +150,14 @@ fun CalendarAndInsightsScreen(
     ) {
         item {
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                val tabs = listOf("التقويم", "التحليلات", "دليل التعديلات")
+                val tabs = listOf("التقويم", "الخطط", "التحليلات", "الدليل")
                 tabs.forEachIndexed { idx, label ->
                     SegmentedButton(
                         selected = activeTab == idx,
                         onClick = { activeTab = idx },
-                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = tabs.size)
-                    ) { Text(label, maxLines = 1, fontSize = 12.sp) }
+                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = tabs.size),
+                        modifier = Modifier.testTag("calendar_tab_$idx")
+                    ) { Text(label, maxLines = 1, fontSize = 11.sp) }
                 }
             }
         }
@@ -271,6 +306,228 @@ fun CalendarAndInsightsScreen(
 
             1 -> {
                 item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = SayEmerald.copy(alpha = 0.1f)),
+                        border = BorderStroke(1.dp, SayEmerald.copy(alpha = 0.4f)),
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Default.PlaylistAddCheck, contentDescription = null, tint = SayEmerald)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("خطط المراجعة متعددة الأيام", style = MaterialTheme.typography.titleMedium, color = SayEmerald)
+                                }
+                                Button(
+                                    onClick = { showCreatePlanDialog = true },
+                                    modifier = Modifier.height(48.dp).testTag("create_study_plan_button")
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("خطة جديدة", maxLines = 1, fontSize = 12.sp)
+                                }
+                            }
+                            Text(
+                                text = "دي منفصلة عن المهام اليومية المتكررة. كل يوم في الخطة ليه مهمة محددة لوحده وبتظهرلك في صفحة اليوم في تاريخها بس.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                if (studyPlans.isEmpty()) {
+                    item {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("empty_study_plans_card")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.PlaylistAddCheck,
+                                    contentDescription = null,
+                                    tint = SayAmberGold,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                                Text("مفيش خطط مراجعة حالياً", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = "تقدر تعمل خطة يدوي وتلصق جدول الأيام سطر بسطر، أو تبعت الجدول للمساعد الذكي وهو يضيفهولك هنا تلقائي.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                                OutlinedButton(
+                                    onClick = { showCreatePlanDialog = true },
+                                    modifier = Modifier.height(48.dp).testTag("create_first_plan_button")
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("إنشاء خطة جديدة")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    items(studyPlans, key = { it.id }) { plan ->
+                        val itemsForPlan = studyPlanItems
+                            .filter { it.planId == plan.id }
+                            .sortedBy { it.dayNumber }
+                        val doneCount = itemsForPlan.count { it.isCompleted }
+                        val totalCount = itemsForPlan.size
+                        val isExpanded = expandedPlanIds[plan.id] ?: true
+                        val progress = if (totalCount > 0) doneCount.toFloat() / totalCount else 0f
+
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("study_plan_card_${plan.id}")
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { expandedPlanIds[plan.id] = !isExpanded },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(plan.title, style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            text = "تبدأ: ${plan.startDateIso} • $doneCount من $totalCount يوم مكتمل",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = SayAmberGold
+                                        )
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = { deleteConfirmPlan = plan },
+                                            modifier = Modifier.size(48.dp).testTag("delete_plan_${plan.id}")
+                                        ) {
+                                            Icon(Icons.Default.DeleteOutline, contentDescription = "حذف الخطة", tint = SayCrimson)
+                                        }
+                                        IconButton(
+                                            onClick = { expandedPlanIds[plan.id] = !isExpanded },
+                                            modifier = Modifier.size(48.dp)
+                                        ) {
+                                            Icon(
+                                                if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                                contentDescription = if (isExpanded) "إخفاء الأيام" else "عرض الأيام"
+                                            )
+                                        }
+                                    }
+                                }
+
+                                LinearProgressIndicator(
+                                    progress = { progress },
+                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp)),
+                                    color = SayEmerald
+                                )
+
+                                if (plan.notes.isNotBlank()) {
+                                    Text(
+                                        text = plan.notes,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                if (isExpanded) {
+                                    if (itemsForPlan.isEmpty()) {
+                                        Text(
+                                            "مفيش أيام في الخطة دي لسه. اضغط \"إضافة يوم\" تحت.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    } else {
+                                        itemsForPlan.forEach { dayItem ->
+                                            val isToday = dayItem.dateIso == DateUtils.todayIso()
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = if (isToday) SayAmberGold.copy(alpha = 0.1f)
+                                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    when {
+                                                        dayItem.isCompleted -> SayEmerald.copy(alpha = 0.35f)
+                                                        isToday -> SayAmberGold.copy(alpha = 0.55f)
+                                                        else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                                                    }
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { onToggleStudyPlanItem(dayItem) }
+                                                    .testTag("plan_day_item_${dayItem.id}")
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (dayItem.isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                                        contentDescription = if (dayItem.isCompleted) "مكتمل" else "غير مكتمل",
+                                                        tint = if (dayItem.isCompleted) SayEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(22.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(10.dp))
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = "اليوم ${dayItem.dayNumber} • ${dayItem.dateIso}" + if (isToday) " (النهارده)" else "",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = if (isToday) SayAmberGold else MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                        Text(
+                                                            text = dayItem.title,
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            fontWeight = FontWeight.Medium,
+                                                            textDecoration = if (dayItem.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                                                        )
+                                                        if (dayItem.details.isNotBlank()) {
+                                                            Text(
+                                                                text = dayItem.details,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                    }
+                                                    IconButton(
+                                                        onClick = { onDeleteStudyPlanItem(dayItem.id) },
+                                                        modifier = Modifier.size(48.dp)
+                                                    ) {
+                                                        Icon(Icons.Default.DeleteOutline, contentDescription = "حذف اليوم", modifier = Modifier.size(18.dp))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    OutlinedButton(
+                                        onClick = { addDayTargetPlan = plan },
+                                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("add_day_to_plan_${plan.id}")
+                                    ) {
+                                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("إضافة يوم جديد للخطة")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            2 -> {
+                item {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -364,6 +621,47 @@ fun CalendarAndInsightsScreen(
             showAddEventDialog = false
         }
     }
+
+    if (showCreatePlanDialog) {
+        CreateStudyPlanDialog(
+            defaultStartDateIso = selectedDateIso,
+            onDismiss = { showCreatePlanDialog = false },
+            onCreate = { title, startDate, rawDays, notes ->
+                onCreateStudyPlan(title, startDate, rawDays, notes)
+                showCreatePlanDialog = false
+            }
+        )
+    }
+
+    addDayTargetPlan?.let { targetPlan ->
+        val nextDayNum = (studyPlanItems.filter { it.planId == targetPlan.id }.maxOfOrNull { it.dayNumber } ?: 0) + 1
+        AddStudyPlanDayDialog(
+            planTitle = targetPlan.title,
+            defaultDayNumber = nextDayNum,
+            onDismiss = { addDayTargetPlan = null },
+            onAdd = { dayNumber, title, details ->
+                onAddStudyPlanDay(targetPlan, dayNumber, title, details)
+                addDayTargetPlan = null
+            }
+        )
+    }
+
+    deleteConfirmPlan?.let { planToDelete ->
+        AlertDialog(
+            onDismissRequest = { deleteConfirmPlan = null },
+            title = { Text("حذف خطة المراجعة؟") },
+            text = { Text("هتتمسح خطة \"${planToDelete.title}\" بكل الأيام بتاعتها.") },
+            confirmButton = {
+                Button(onClick = {
+                    onDeleteStudyPlan(planToDelete.id)
+                    deleteConfirmPlan = null
+                }) { Text("حذف") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteConfirmPlan = null }) { Text("إلغاء") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -408,5 +706,132 @@ private fun AddCalendarEventDialogV6(defaultDateIso: String, onDismiss: () -> Un
         },
         confirmButton = { Button(onClick = { onSave(dateIso, title, timeLabel, category, notes) }, enabled = title.isNotBlank() && dateIso.length == 10) { Text("حفظ في المستوى 2") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+    )
+}
+
+@Composable
+private fun CreateStudyPlanDialog(
+    defaultStartDateIso: String,
+    onDismiss: () -> Unit,
+    onCreate: (title: String, startDateIso: String, rawDaysText: String, notes: String) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var startDateIso by remember { mutableStateOf(defaultStartDateIso) }
+    var notes by remember { mutableStateOf("") }
+    var rawDaysText by remember { mutableStateOf("") }
+    val parsedPreview = remember(rawDaysText) { StudyPlanParser.parseLinesToDays(rawDaysText) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("إنشاء خطة مراجعة جديدة") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("اسم الخطة") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("plan_title_input")
+                )
+                OutlinedTextField(
+                    value = startDateIso,
+                    onValueChange = { startDateIso = it },
+                    label = { Text("تاريخ البداية (YYYY-MM-DD)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("ملاحظة قصيرة (اختياري)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = rawDaysText,
+                    onValueChange = { rawDaysText = it },
+                    label = { Text("جدول الأيام (كل يوم في سطر)") },
+                    placeholder = { Text("اليوم 1: المهمة الأولى\nاليوم 2: المهمة الثانية | تفاصيل") },
+                    minLines = 4,
+                    maxLines = 7,
+                    modifier = Modifier.fillMaxWidth().testTag("plan_days_input")
+                )
+                Text(
+                    text = if (parsedPreview.isEmpty()) {
+                        "اكتب كل يوم في سطر جديد (ممكن تستخدم \"اليوم 1:\" أو رقم أو بدون)."
+                    } else {
+                        "تم التعرف على ${parsedPreview.size} يوم جاهزين للحفظ."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (parsedPreview.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else SayEmerald
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onCreate(title, startDateIso, rawDaysText, notes) },
+                enabled = title.isNotBlank() && startDateIso.length == 10 && parsedPreview.isNotEmpty(),
+                modifier = Modifier.testTag("confirm_create_plan_button")
+            ) {
+                Text("حفظ الخطة")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("إلغاء") }
+        }
+    )
+}
+
+@Composable
+private fun AddStudyPlanDayDialog(
+    planTitle: String,
+    defaultDayNumber: Int,
+    onDismiss: () -> Unit,
+    onAdd: (dayNumber: Int, title: String, details: String) -> Unit
+) {
+    var dayText by remember { mutableStateOf(defaultDayNumber.toString()) }
+    var title by remember { mutableStateOf("") }
+    var details by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("إضافة يوم — $planTitle") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = dayText,
+                    onValueChange = { dayText = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("رقم اليوم") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("مهمة اليوم") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = details,
+                    onValueChange = { details = it },
+                    label = { Text("تفاصيل إضافية (اختياري)") },
+                    singleLine = false,
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onAdd((dayText.toIntOrNull() ?: defaultDayNumber).coerceAtLeast(1), title, details) },
+                enabled = title.isNotBlank()
+            ) {
+                Text("إضافة اليوم")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("إلغاء") }
+        }
     )
 }

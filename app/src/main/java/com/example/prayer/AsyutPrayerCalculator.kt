@@ -44,7 +44,10 @@ data class PrayerTimeItem(
     val nameAr: String,
     val time24: String,
     val minutesFromMidnight: Int
-)
+) {
+    val time12: String
+        get() = DateUtils.formatTime12h(time24)
+}
 
 data class DailyPrayerSchedule(
     val dateIso: String,

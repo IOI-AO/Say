@@ -98,6 +98,7 @@ import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.local.DailyTaskEntity
 import com.example.data.local.FailureReason
+import com.example.data.local.StudyPlanItemEntity
 import com.example.data.local.TaskCompletionState
 import com.example.data.local.TaskTier
 import com.example.ui.components.CircularProgressRing
@@ -108,6 +109,7 @@ import com.example.ui.theme.SayDeepNavy
 import com.example.ui.theme.SayEmerald
 import com.example.ui.theme.SayOlivePrimary
 import com.example.ui.viewmodel.DashboardUiState
+import com.example.ui.viewmodel.TodayPlanItemUi
 import com.example.util.DateUtils
 
 @Composable
@@ -134,6 +136,8 @@ fun DashboardScreen(
     onRemoveRewardOption: (String) -> Unit,
     onOpenWalkRun: () -> Unit = {},
     onOpenScheduleBuilder: () -> Unit = {},
+    onTogglePlanItem: (StudyPlanItemEntity) -> Unit = {},
+    onOpenPlans: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -322,10 +326,10 @@ fun DashboardScreen(
                                             color = if (isDhuhr) SayAmberGold else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Text(
-                                            text = prayer.time24,
+                                            text = prayer.time12,
                                             fontFamily = JetBrainsMonoFontFamily,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp
+                                            fontSize = 11.sp
                                         )
                                     }
                                 }
@@ -443,6 +447,20 @@ fun DashboardScreen(
             }
         }
 
+        // مهام خطط المراجعة اليوم (منفصلة عن المهام اليومية المتكررة)
+        if (state.todayPlanItems.isNotEmpty()) {
+            item {
+                TodayRevisionPlansCard(
+                    items = state.todayPlanItems,
+                    onToggleItem = { item ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onTogglePlanItem(item)
+                    },
+                    onOpenPlans = onOpenPlans
+                )
+            }
+        }
+
         // رسالة ترحيبية عندما يكون الجدول فارغاً (بدون أي جداول جاهزة)
         if (!hasAnyTaskToday) {
             item {
@@ -459,7 +477,7 @@ fun DashboardScreen(
                             Text("يومك فاضي وجاهز لجدولك!", style = MaterialTheme.typography.titleMedium, color = SayAmberGold)
                         }
                         Text(
-                            text = "تم مسح كل الجداول الجاهزة عشان تبني نظامك بنفسك من الصفر. أضف أول مهمة لليوم أو افتح باني الجدول الأسبوعي.",
+                            text = "تم مسح كل الجداول الجاهزة عشان تبني نظامك بنفسك من الصفر. أضف أول مهمة لليوم أو اعمل خطة مراجعة متعددة الأيام.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -473,11 +491,17 @@ fun DashboardScreen(
                                 Text("أضف أول مهمة", maxLines = 1, fontSize = 12.sp)
                             }
                             OutlinedButton(
-                                onClick = onOpenScheduleBuilder,
-                                modifier = Modifier.weight(1f).height(48.dp).testTag("open_schedule_builder_button")
+                                onClick = onOpenPlans,
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("open_plans_from_empty_button")
                             ) {
-                                Text("بناء جدولي الأسبوعي", maxLines = 1, fontSize = 12.sp)
+                                Text("خطط المراجعة", maxLines = 1, fontSize = 12.sp)
                             }
+                        }
+                        TextButton(
+                            onClick = onOpenScheduleBuilder,
+                            modifier = Modifier.align(Alignment.End).testTag("open_schedule_builder_button")
+                        ) {
+                            Text("بناء الجدول الأسبوعي المتكرر", fontSize = 12.sp)
                         }
                     }
                 }
@@ -611,6 +635,95 @@ fun DashboardScreen(
             onRemove = onRemoveRewardOption,
             onDismiss = { showRewardEditor = false }
         )
+    }
+}
+
+@Composable
+private fun TodayRevisionPlansCard(
+    items: List<TodayPlanItemUi>,
+    onToggleItem: (StudyPlanItemEntity) -> Unit,
+    onOpenPlans: () -> Unit
+) {
+    val completedCount = items.count { it.item.isCompleted }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, SayEmerald.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth().testTag("today_revision_plans_card")
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(SayEmerald))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "مهام خطط المراجعة اليوم ($completedCount/${items.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = SayEmerald
+                    )
+                }
+                TextButton(
+                    onClick = onOpenPlans,
+                    modifier = Modifier.testTag("open_all_plans_button")
+                ) {
+                    Text("عرض الخطط", fontSize = 12.sp)
+                }
+            }
+            items.forEach { ui ->
+                val item = ui.item
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (item.isCompleted) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (item.isCompleted) SayEmerald.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outline
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleItem(item) }
+                        .testTag("today_plan_item_${item.id}")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (item.isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                            contentDescription = if (item.isCompleted) "مكتمل" else "غير مكتمل",
+                            tint = if (item.isCompleted) SayEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "${ui.planTitle} • اليوم ${item.dayNumber} من ${ui.totalDays}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SayAmberGold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                textDecoration = if (item.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                            )
+                            if (item.details.isNotBlank()) {
+                                Text(
+                                    text = item.details,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

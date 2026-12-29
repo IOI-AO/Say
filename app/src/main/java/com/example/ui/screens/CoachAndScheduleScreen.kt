@@ -86,6 +86,7 @@ import com.example.ui.theme.SayCrimson
 import com.example.ui.theme.SayOlivePrimary
 import com.example.update.AppUpdateManager
 import com.example.update.AppUpdateUiState
+import com.example.util.DateUtils
 
 @Composable
 fun CoachAndScheduleScreen(
@@ -204,8 +205,9 @@ fun CoachAndScheduleScreen(
                         OutlinedTextField(
                             value = chatInput,
                             onValueChange = { chatInput = it },
-                            placeholder = { Text("اسأل مساعد سَعْي الذكي...") },
-                            singleLine = true,
+                            placeholder = { Text("اسأل المساعد أو ابعت مهمة / خطة متعددة الأيام...") },
+                            singleLine = false,
+                            maxLines = 5,
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -462,7 +464,11 @@ fun CoachAndScheduleScreen(
                                     Text(alert.body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("%02d:%02d".format(alert.hour, alert.minute), style = MaterialTheme.typography.labelSmall, color = SayAmberGold)
+                                Text(
+                                    DateUtils.formatTime12h(alert.hour, alert.minute),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = SayAmberGold
+                                )
                             }
                         }
                     }

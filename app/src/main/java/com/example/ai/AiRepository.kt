@@ -9,16 +9,36 @@ import com.example.data.local.TaskTier
 import com.example.data.local.WalkMode
 import com.example.data.local.WalkSessionEntity
 import com.example.domain.ExerciseNormalizer
+import com.example.domain.PlanDayDraft
+import com.example.domain.StudyPlanParser
 import com.example.domain.WalkMetricsCalculator
 import com.example.prayer.DailyPrayerSchedule
+import com.example.util.DateUtils
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToInt
 
+sealed interface AiAction {
+    data class AddDailyTask(
+        val title: String,
+        val tier: TaskTier,
+        val dateIso: String,
+        val targetMinutes: Int = 0,
+        val subtitle: String = ""
+    ) : AiAction
+
+    data class AddMultiDayPlan(
+        val title: String,
+        val startDateIso: String,
+        val days: List<PlanDayDraft>
+    ) : AiAction
+}
+
 data class AiInsightResponse(
     val text: String,
     val isPlaceholder: Boolean = true,
-    val notice: String = "مساعد سَعْي الذكي — تحليل محلي فوري على بياناتك الفعلية بدون إنترنت"
+    val notice: String = "مساعد سَعْي الذكي — تحليل محلي فوري على بياناتك الفعلية بدون إنترنت",
+    val action: AiAction? = null
 )
 
 data class UserAnalyticsSnapshot(
@@ -150,6 +170,34 @@ class PlaceholderAiRepository : AiRepository {
         snapshot: UserAnalyticsSnapshot
     ): Result<AiInsightResponse> {
         val q = normalizeArabic(userPrompt)
+        val parsedAction = parseActionCommand(userPrompt)
+        if (parsedAction != null) {
+            return Result.success(
+                when (parsedAction) {
+                    is AiAction.AddDailyTask -> {
+                        lastTopic = "task_added"
+                        val dayText = if (parsedAction.dateIso == DateUtils.todayIso()) "اليوم" else parsedAction.dateIso
+                        val minsText = if (parsedAction.targetMinutes > 0) " • ${parsedAction.targetMinutes} دقيقة" else ""
+                        AiInsightResponse(
+                            text = "تمت إضافة المهمة بنجاح:\n• ${parsedAction.title}\n• المستوى: ${parsedAction.tier.arabicTitle}$minsText\n• اليوم: $dayText",
+                            action = parsedAction
+                        )
+                    }
+                    is AiAction.AddMultiDayPlan -> {
+                        lastTopic = "plan_added"
+                        val previewLines = parsedAction.days.take(3).joinToString("\n") {
+                            "  - اليوم ${it.dayNumber}: ${it.title}"
+                        }
+                        val more = if (parsedAction.days.size > 3) "\n  ... (+${parsedAction.days.size - 3} أيام أخرى)" else ""
+                        AiInsightResponse(
+                            text = "تم إنشاء خطة المراجعة وإضافتها بنجاح:\n• العنوان: ${parsedAction.title}\n• عدد الأيام: ${parsedAction.days.size} يوم (تبدأ ${parsedAction.startDateIso})\n$previewLines$more\n\nهتلاقي مهمة كل يوم ظاهرة لوحدها تلقائياً في صفحة اليوم وفي تبويب «الخطط».",
+                            action = parsedAction
+                        )
+                    }
+                }
+            )
+        }
+
         val prodDelta = snapshot.weeklyProductivityPercent - snapshot.previousWeekProductivityPercent
         val trendText = when {
             prodDelta > 0 -> "تحسن بنسبة +$prodDelta%"
@@ -171,6 +219,11 @@ class PlaceholderAiRepository : AiRepository {
                 buildGreetingBriefing(snapshot, remainingCritical, nextPrayer)
             }
 
+            matchesAny(q, "صلاه", "صلاة", "اذان", "أذان", "فجر", "ظهر", "عصر", "مغرب", "عشاء", "مواقيت", "اسيوط", "أسيوط") -> {
+                lastTopic = "prayer"
+                buildPrayerFocusAdvice(snapshot, nextPrayer)
+            }
+
             matchesAny(q, "اعمل ايه", "ابدا بايه", "اولوية", "اولويات", "خطه", "خطة", "رتب", "مهام", "النهارده", "دلوقتي", "نصيحه", "نصيحة") -> {
                 lastTopic = "plan"
                 buildActionPlan(snapshot, remainingCritical, remainingImportant, nextPrayer)
@@ -179,11 +232,6 @@ class PlaceholderAiRepository : AiRepository {
             matchesAny(q, "مشي", "جري", "تراك", "لفه", "لفة", "كارديو", "سعرات", "سرعه", "سرعة", "pace") -> {
                 lastTopic = "walk"
                 buildWalkRunAnalysis(snapshot)
-            }
-
-            matchesAny(q, "صلاه", "صلاة", "اذان", "أذان", "فجر", "ظهر", "عصر", "مغرب", "عشاء", "مواقيت", "اسيوط", "أسيوط") -> {
-                lastTopic = "prayer"
-                buildPrayerFocusAdvice(snapshot, nextPrayer)
             }
 
             matchesAny(q, "تركيز", "بومودورو", "مذاكر", "تشتت", "موبايل", "سوشيال", "فوكس") -> {
@@ -250,9 +298,9 @@ class PlaceholderAiRepository : AiRepository {
         sb.append("• المياه: ${s.hydrationMl}/${s.hydrationTargetMl} مل")
         sb.append(if (waterLeft > 0) " (فاضل ${waterLeft} مل ≈ ${(waterLeft + 249) / 250} كوبايات).\n" else " — ممتاز، حققت هدفك!\n")
         if (nextPrayer != null) {
-            sb.append("• الأذان الجاي في ${nextPrayer.cityName}: ${nextPrayer.nameAr} الساعة ${nextPrayer.time24} (بعد ${nextPrayer.minutesRemaining} دقيقة).\n")
+            sb.append("• الأذان الجاي في ${nextPrayer.cityName}: ${nextPrayer.nameAr} الساعة ${nextPrayer.time12} (بعد ${nextPrayer.minutesRemaining} دقيقة).\n")
         }
-        sb.append("اسألني: \"أبدأ بإيه؟\" أو \"حلّل المشي والجري\" أو \"رتبلي جدولي\".")
+        sb.append("تقدر تقولي: \"ضيف مهمة ... في الضروري\" أو تبعتلي خطة متعددة الأيام وأنا أضيفها فوراً.")
         return sb.toString()
     }
 
@@ -277,7 +325,7 @@ class PlaceholderAiRepository : AiRepository {
             sb.append("1. ممتاز! خلّصت كل المهام الضرورية وفتحت مكافأتك النهارده!\n")
         }
         if (nextPrayer != null && nextPrayer.minutesRemaining in 15..95) {
-            sb.append("2. عندك ${nextPrayer.minutesRemaining} دقيقة قبل أذان ${nextPrayer.nameAr} (${nextPrayer.time24}) — اقفل التركيز على ${(nextPrayer.minutesRemaining - 10).coerceIn(15, 60)} دقيقة عشان توقف مرتاح.\n")
+            sb.append("2. عندك ${nextPrayer.minutesRemaining} دقيقة قبل أذان ${nextPrayer.nameAr} (${nextPrayer.time12}) — اقفل التركيز على ${(nextPrayer.minutesRemaining - 10).coerceIn(15, 60)} دقيقة عشان توقف مرتاح.\n")
         } else if (remainingImportant.isNotEmpty()) {
             sb.append("2. بعدها خد المهمة المهمة: \"${remainingImportant.first().title}\".\n")
         }
@@ -347,8 +395,11 @@ class PlaceholderAiRepository : AiRepository {
     private fun buildPrayerFocusAdvice(s: UserAnalyticsSnapshot, nextPrayer: NextPrayerInfo?): String {
         val p = s.prayerSchedule
         if (p == null) return "مواقيت الصلاة بتتحدث تلقائياً لأسيوط أول ما تفتح التطبيق."
+        val allFiveLine = p.prayers
+            .filter { it.nameEn != "Sunrise" }
+            .joinToString(" • ") { "${it.nameAr}: ${it.time12}" }
         val nextLine = if (nextPrayer != null) {
-            "• الصلاة الجاية في ${nextPrayer.cityName}: ${nextPrayer.nameAr} الساعة ${nextPrayer.time24} (باقي ${nextPrayer.minutesRemaining} دقيقة)."
+            "• الصلاة الجاية في ${nextPrayer.cityName}: ${nextPrayer.nameAr} الساعة ${nextPrayer.time12} (باقي ${nextPrayer.minutesRemaining} دقيقة)."
         } else {
             "• خلّصت مواقيت النهارده — استعد لصلاة الفجر بكرة."
         }
@@ -358,7 +409,7 @@ class PlaceholderAiRepository : AiRepository {
             nextPrayer.minutesRemaining in 20..55 -> "أفضل مدة تركيز دلوقتي: ${nextPrayer.minutesRemaining - 10} دقيقة تخلص قبل الأذان مباشرة."
             else -> "أفضل مدة تركيز دلوقتي: جلسة 45–60 دقيقة مع درع حجب المشتتات قبل أذان ${nextPrayer.nameAr}."
         }
-        return "مواقيت الصلاة ووقت التركيز:\n$nextLine\n• التوقيت الحالي: ${p.sourceLabel}\n• اقتراح التركيز: $focusSuggestion"
+        return "مواقيت الصلاة ووقت التركيز:\n• $allFiveLine\n$nextLine\n• التوقيت الحالي: ${p.sourceLabel}\n• اقتراح التركيز: $focusSuggestion"
     }
 
     private fun buildFocusStrategy(
@@ -463,14 +514,14 @@ class PlaceholderAiRepository : AiRepository {
             sb.append("• المشي والجري: ${s.walkSessions.size} تمرين (${WalkMetricsCalculator.formatDistanceKm(km)} كم)\n")
         }
         if (nextPrayer != null) {
-            sb.append("• الأذان القادم (${nextPrayer.cityName}): ${nextPrayer.nameAr} ${nextPrayer.time24} (بعد ${nextPrayer.minutesRemaining} د)")
+            sb.append("• الأذان القادم (${nextPrayer.cityName}): ${nextPrayer.nameAr} ${nextPrayer.time12} (بعد ${nextPrayer.minutesRemaining} د)")
         }
         return sb.toString()
     }
 
     private data class NextPrayerInfo(
         val nameAr: String,
-        val time24: String,
+        val time12: String,
         val minutesRemaining: Int,
         val cityName: String
     )
@@ -483,7 +534,84 @@ class PlaceholderAiRepository : AiRepository {
             it.nameEn != "Sunrise" && it.minutesFromMidnight > nowMins
         } ?: return null
         val cityShort = schedule.cityLabel.substringBefore("،")
-        return NextPrayerInfo(next.nameAr, next.time24, next.minutesFromMidnight - nowMins, cityShort)
+        return NextPrayerInfo(next.nameAr, next.time12, next.minutesFromMidnight - nowMins, cityShort)
+    }
+
+    private fun parseActionCommand(rawPrompt: String): AiAction? {
+        val trimmed = rawPrompt.trim()
+        if (trimmed.isBlank()) return null
+        val lines = trimmed.lines().map { it.trim() }.filter { it.isNotBlank() }
+        val firstNorm = normalizeArabic(lines.first())
+        val today = DateUtils.todayIso()
+        val startsTomorrow = matchesAny(firstNorm, "بكره", "غدا")
+        val targetDate = if (startsTomorrow) DateUtils.shiftDate(today, 1) else today
+
+        // 1. Multi-day plan: 2+ lines where user mentions plan/revision/schedule OR starts with "اليوم 1"
+        val bodyLines = if (lines.size >= 2) lines.drop(1) else emptyList()
+        val looksLikePlanHeader = lines.size >= 2 && (
+            matchesAny(firstNorm, "خطه", "مراجعه", "جدول", "حفظ", "كورس", "ضيف خطه", "اضف خطه", "اعمل خطه", "انشئ خطه")
+        )
+        val firstLooksLikeDayList = lines.size >= 2 && (
+            firstNorm.startsWith("اليوم 1") || firstNorm.startsWith("يوم 1") || firstNorm.startsWith("1-") || firstNorm.startsWith("1:") || firstNorm.startsWith("1)")
+        )
+        if (looksLikePlanHeader || firstLooksLikeDayList) {
+            val planTitle = if (looksLikePlanHeader) {
+                lines.first()
+                    .replace(Regex("^(اعمل|انشئ|اضف|أضف|ضيف|زود|سجل|عايز)\\s+(لي\\s+)?(خطه|خطة|جدول)\\s*"), "")
+                    .replace(Regex("[:：]+$"), "")
+                    .replace(Regex("\\s*(تبدا|تبدأ)\\s*(بكره|بكرة|غدا|غداً|اليوم|النهارده)\\s*$"), "")
+                    .trim()
+                    .ifBlank { "خطة مراجعة" }
+            } else {
+                "خطة مراجعة"
+            }
+            val parseInput = if (looksLikePlanHeader) bodyLines.joinToString("\n") else lines.joinToString("\n")
+            val days = StudyPlanParser.parseLinesToDays(parseInput)
+            if (days.isNotEmpty()) {
+                return AiAction.AddMultiDayPlan(
+                    title = planTitle.take(60),
+                    startDateIso = targetDate,
+                    days = days
+                )
+            }
+        }
+
+        // 2. Single-line task add command
+        if (lines.size == 1) {
+            val addPrefix = Regex(
+                """^(?:اضف|أضف|ضيف|زود|زوّد|سجل|سجّل|حط|حطلي|اعمل)\s+(?:لي\s+)?(?:مهمة|مهمه|تاسك)?\s*(.+)$"""
+            )
+            val match = addPrefix.find(trimmed) ?: return null
+            var content = match.groupValues[1].trim()
+            if (content.length < 2) return null
+
+            val normContent = normalizeArabic(content)
+            val tier = when {
+                matchesAny(normContent, "ضروري", "اساسي", "مستوى 1", "المستوى الاول", "اولويه قصوى") -> TaskTier.CRITICAL
+                matchesAny(normContent, "اضافي", "اختياري", "مستوى 3", "المستوى الثالث") -> TaskTier.OPTIONAL
+                matchesAny(normContent, "مهم", "مستوى 2", "المستوى الثاني") -> TaskTier.IMPORTANT
+                else -> TaskTier.IMPORTANT
+            }
+            val duration = Regex("""(\d{1,3})\s*(?:دقيقة|دقايق|دقيقه|د|min|m)(?=\s|$)""", RegexOption.IGNORE_CASE)
+                .find(content)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+
+            content = content
+                .replace(Regex("""(?:^|\s)(?:في|ف|ب|ك)?\s*(?:ال)?(?:ضروري|ضرورية|ضروريه|اساسي|أساسي|مهم|مهمة|مهمه|اضافي|إضافي|اختياري|اختياريه|مستوى\s*[123])(?=\s|$)"""), " ")
+                .replace(Regex("""(?:^|\s)(?:بكره|بكرة|غدا|غداً|اليوم|النهارده)(?=\s|$)"""), " ")
+                .replace(Regex("""\s+"""), " ")
+                .trim()
+
+            if (content.length < 2) return null
+            return AiAction.AddDailyTask(
+                title = content.take(80),
+                tier = tier,
+                dateIso = targetDate,
+                targetMinutes = duration,
+                subtitle = "أضافها المساعد الذكي"
+            )
+        }
+
+        return null
     }
 
     private fun estimate1Rm(weight: Float, reps: Int): Float {

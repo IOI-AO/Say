@@ -6,6 +6,7 @@ import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.SayApplication
+import com.example.ai.AiAction
 import com.example.ai.AiInsightResponse
 import com.example.ai.UserAnalyticsSnapshot
 import com.example.data.local.AiMessageEntity
@@ -22,6 +23,8 @@ import com.example.data.local.QuranicVerse
 import com.example.data.local.SaySettingsState
 import com.example.data.local.ScheduleTemplateEntity
 import com.example.data.local.SleepLogEntity
+import com.example.data.local.StudyPlanEntity
+import com.example.data.local.StudyPlanItemEntity
 import com.example.data.local.SymptomFlag
 import com.example.data.local.TaskCompletionState
 import com.example.data.local.TaskTier
@@ -34,6 +37,7 @@ import com.example.domain.AnalyticsCalculator
 import com.example.domain.CompiledScheduleBlueprint
 import com.example.domain.ScheduleCompiler
 import com.example.domain.StarterProfile
+import com.example.domain.StudyPlanParser
 import com.example.domain.WalkMetricsCalculator
 import com.example.focus.FocusBlockerService
 import com.example.focus.FocusRuntimeState
@@ -59,6 +63,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
+data class TodayPlanItemUi(
+    val item: StudyPlanItemEntity,
+    val planTitle: String,
+    val totalDays: Int
+)
+
 data class DashboardUiState(
     val selectedDateIso: String = DateUtils.todayIso(),
     val dayLabelEn: String = "",
@@ -69,6 +79,7 @@ data class DashboardUiState(
     val criticalTasks: List<DailyTaskEntity> = emptyList(),
     val importantTasks: List<DailyTaskEntity> = emptyList(),
     val optionalTasks: List<DailyTaskEntity> = emptyList(),
+    val todayPlanItems: List<TodayPlanItemUi> = emptyList(),
     val criticalDone: Int = 0,
     val criticalTotal: Int = 0,
     val exemptCount: Int = 0,
@@ -168,6 +179,12 @@ class SayViewModel(application: Application) : AndroidViewModel(application) {
     val allWalkSessions: StateFlow<List<WalkSessionEntity>> = repo.observeAllWalkSessions()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val allStudyPlans: StateFlow<List<StudyPlanEntity>> = repo.observeAllStudyPlans()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allStudyPlanItems: StateFlow<List<StudyPlanItemEntity>> = repo.observeAllStudyPlanItems()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _walkState = MutableStateFlow(WalkSessionRuntimeState())
     val walkState: StateFlow<WalkSessionRuntimeState> = _walkState.asStateFlow()
     private var walkTimerJob: Job? = null
@@ -218,13 +235,31 @@ class SayViewModel(application: Application) : AndroidViewModel(application) {
                 repo.observeSleepLog(dateIso),
                 repo.observeReflectionForDate(dateIso),
                 combine(repo.observeAllDayConfigs(), repo.observeActiveTemplate()) { c, t -> c to t },
-                combine(_verseOffset, _prayerSchedule) { v, p -> v to p }
-            ) { tasks, sleepLog, reflection, (configs, template), (verseOffset, prayer) ->
+                combine(
+                    _verseOffset,
+                    _prayerSchedule,
+                    combine(repo.observeAllStudyPlans(), repo.observeAllStudyPlanItems()) { p, i -> p to i }
+                ) { v, p, plansPair -> Triple(v, p, plansPair) }
+            ) { tasks, sleepLog, reflection, (configs, template), (verseOffset, prayer, plansPair) ->
+                val (plans, allPlanItems) = plansPair
                 val isoDow = DateUtils.isoDayOfWeek(dateIso)
                 val config = configs.firstOrNull { it.dayOfWeek == isoDow }
                 val critical = tasks.filter { it.tier == TaskTier.CRITICAL.name }
                 val important = tasks.filter { it.tier == TaskTier.IMPORTANT.name }
                 val optional = tasks.filter { it.tier == TaskTier.OPTIONAL.name }
+
+                val planMap = plans.associateBy { it.id }
+                val countByPlan = allPlanItems.groupingBy { it.planId }.eachCount()
+                val todayPlanUi = allPlanItems
+                    .filter { it.dateIso == dateIso }
+                    .mapNotNull { item ->
+                        val plan = planMap[item.planId] ?: return@mapNotNull null
+                        TodayPlanItemUi(
+                            item = item,
+                            planTitle = plan.title,
+                            totalDays = countByPlan[plan.id] ?: 1
+                        )
+                    }
 
                 val metrics = AnalyticsCalculator.computeDayMetrics(tasks)
                 val blockers = critical
@@ -242,6 +277,7 @@ class SayViewModel(application: Application) : AndroidViewModel(application) {
                     criticalTasks = critical,
                     importantTasks = important,
                     optionalTasks = optional,
+                    todayPlanItems = todayPlanUi,
                     criticalDone = metrics.criticalCompleted,
                     criticalTotal = metrics.criticalTotal,
                     exemptCount = metrics.totalExempt,
@@ -266,7 +302,7 @@ class SayViewModel(application: Application) : AndroidViewModel(application) {
                 repo.saveAiMessage(
                     AiMessageEntity(
                         isUser = false,
-                        content = "أهلاً بيك في سَعْي! أنا مساعدك الذكي وبحلّل بياناتك الفعلية أول بأول: مهامك اليومية، مواقيت أذان أسيوط التلقائية، جلسات التركيز، المشي والجري على التراك، تمارين الجيم، والنوم والمياه والخطوات.\n\nاسألني مثلاً: \"أبدأ بإيه دلوقتي؟\" أو \"حلّل المشي والجري\" أو \"إمتى الأذان الجاي؟\"",
+                        content = "أهلاً بيك في سَعْي! أنا مساعدك الذكي وبقدر أساعدك بطريقتين:\n• تحليل يومك، مواقيت أذان أسيوط (نظام 12 ساعة)، التركيز، المشي والجري، والتمارين.\n• تنفيذ أوامرك مباشرة: قولي مثلاً «ضيف مهمة ... في الضروري» أو ابعتلي خطة مراجعة متعددة الأيام (سطر لكل يوم) وأنا أضيفها فوراً في قسم الخطط!",
                         isPlaceholderNotice = true
                     )
                 )
@@ -722,6 +758,26 @@ class SayViewModel(application: Application) : AndroidViewModel(application) {
             val reply = res.getOrElse {
                 AiInsightResponse(text = "تعذر تحليل البيانات: ${it.localizedMessage ?: "خطأ غير معروف"}")
             }
+            when (val action = reply.action) {
+                is AiAction.AddDailyTask -> {
+                    repo.addCustomTask(
+                        dateIso = action.dateIso,
+                        title = action.title,
+                        subtitle = action.subtitle,
+                        tier = action.tier,
+                        subjectTag = if (action.targetMinutes >= 15) "FOCUS" else "GENERAL",
+                        targetMinutes = action.targetMinutes
+                    )
+                }
+                is AiAction.AddMultiDayPlan -> {
+                    repo.createStudyPlan(
+                        title = action.title,
+                        startDateIso = action.startDateIso,
+                        days = action.days
+                    )
+                }
+                null -> Unit
+            }
             repo.saveAiMessage(
                 AiMessageEntity(
                     isUser = false,
@@ -732,6 +788,39 @@ class SayViewModel(application: Application) : AndroidViewModel(application) {
             )
             _chatLoading.value = false
         }
+    }
+
+    // Multi-Day Study & Revision Plans
+    fun createStudyPlan(title: String, startDateIso: String, rawDaysText: String, notes: String = "") {
+        val days = StudyPlanParser.parseLinesToDays(rawDaysText)
+        if (title.isBlank() && days.isEmpty()) return
+        viewModelScope.launch {
+            repo.createStudyPlan(
+                title = title.trim().ifBlank { "خطة مراجعة" },
+                startDateIso = startDateIso.ifBlank { DateUtils.todayIso() },
+                notes = notes.trim(),
+                days = days
+            )
+        }
+    }
+
+    fun addStudyPlanDay(plan: StudyPlanEntity, dayNumber: Int, title: String, details: String = "") {
+        if (title.isBlank()) return
+        viewModelScope.launch {
+            repo.addStudyPlanDayItem(plan, dayNumber, title, details)
+        }
+    }
+
+    fun toggleStudyPlanItem(item: StudyPlanItemEntity) {
+        viewModelScope.launch { repo.toggleStudyPlanItem(item) }
+    }
+
+    fun deleteStudyPlanItem(itemId: Long) {
+        viewModelScope.launch { repo.deleteStudyPlanItem(itemId) }
+    }
+
+    fun deleteStudyPlan(planId: Long) {
+        viewModelScope.launch { repo.deleteStudyPlan(planId) }
     }
 
     fun clearAiHistory() {

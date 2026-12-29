@@ -251,3 +251,24 @@ data class WalkSessionEntity(
         get() = WalkMode.entries.firstOrNull { it.name == mode } ?: WalkMode.WALK
 }
 
+@Entity(tableName = "study_plans")
+data class StudyPlanEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val startDateIso: String,
+    val notes: String = "",
+    val createdAtMs: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "study_plan_items")
+data class StudyPlanItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val planId: Long,
+    val dayNumber: Int,
+    val dateIso: String,
+    val title: String,
+    val details: String = "",
+    val isCompleted: Boolean = false
+)
+
+

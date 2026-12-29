@@ -204,4 +204,41 @@ interface SayDao {
 
     @Query("DELETE FROM walk_sessions")
     suspend fun wipeAllWalkSessions()
+
+    // Multi-Day Study / Revision Plans
+    @Query("SELECT * FROM study_plans ORDER BY createdAtMs DESC, id DESC")
+    fun observeAllStudyPlans(): Flow<List<StudyPlanEntity>>
+
+    @Query("SELECT * FROM study_plan_items ORDER BY planId ASC, dayNumber ASC, id ASC")
+    fun observeAllStudyPlanItems(): Flow<List<StudyPlanItemEntity>>
+
+    @Query("SELECT * FROM study_plan_items WHERE dateIso = :dateIso ORDER BY planId ASC, dayNumber ASC, id ASC")
+    fun observeStudyPlanItemsForDate(dateIso: String): Flow<List<StudyPlanItemEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertStudyPlan(plan: StudyPlanEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertStudyPlanItems(items: List<StudyPlanItemEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertStudyPlanItem(item: StudyPlanItemEntity): Long
+
+    @Update
+    suspend fun updateStudyPlanItem(item: StudyPlanItemEntity)
+
+    @Query("DELETE FROM study_plan_items WHERE id = :itemId")
+    suspend fun deleteStudyPlanItemById(itemId: Long)
+
+    @Query("DELETE FROM study_plan_items WHERE planId = :planId")
+    suspend fun deleteStudyPlanItemsByPlanId(planId: Long)
+
+    @Query("DELETE FROM study_plans WHERE id = :planId")
+    suspend fun deleteStudyPlanById(planId: Long)
+
+    @Query("DELETE FROM study_plan_items")
+    suspend fun wipeAllStudyPlanItems()
+
+    @Query("DELETE FROM study_plans")
+    suspend fun wipeAllStudyPlans()
 }

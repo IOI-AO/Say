@@ -49,6 +49,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -128,6 +131,10 @@ fun SayAppRoot(
     val walkState by viewModel.walkState.collectAsStateWithLifecycle()
     val walkSessions by viewModel.allWalkSessions.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val studyPlans by viewModel.allStudyPlans.collectAsStateWithLifecycle()
+    val studyPlanItems by viewModel.allStudyPlanItems.collectAsStateWithLifecycle()
+
+    var calendarInitialTab by remember { mutableIntStateOf(0) }
 
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
@@ -140,6 +147,14 @@ fun SayAppRoot(
     }
     val openScheduleBuilder: () -> Unit = {
         navController.navigate(SayDestination.COACH.route) {
+            popUpTo(SayDestination.TODAY.route) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+    val openPlansTab: () -> Unit = {
+        calendarInitialTab = 1
+        navController.navigate(SayDestination.CALENDAR.route) {
             popUpTo(SayDestination.TODAY.route) { saveState = true }
             launchSingleTop = true
             restoreState = true
@@ -324,7 +339,9 @@ fun SayAppRoot(
                                     onAddRewardOption = viewModel::addRewardOption,
                                     onRemoveRewardOption = viewModel::removeRewardOption,
                                     onOpenWalkRun = openWalkScreen,
-                                    onOpenScheduleBuilder = openScheduleBuilder
+                                    onOpenScheduleBuilder = openScheduleBuilder,
+                                    onTogglePlanItem = viewModel::toggleStudyPlanItem,
+                                    onOpenPlans = openPlansTab
                                 )
                             }
                             composable(SayDestination.FOCUS.route) {
@@ -395,7 +412,16 @@ fun SayAppRoot(
                                     onChangeMonth = viewModel::changeCalendarMonth,
                                     onAddEvent = viewModel::addCalendarEvent,
                                     onDeleteEvent = viewModel::deleteCalendarEvent,
-                                    onTogglePinPlaybook = viewModel::togglePlaybookPinned
+                                    onTogglePinPlaybook = viewModel::togglePlaybookPinned,
+                                    studyPlans = studyPlans,
+                                    studyPlanItems = studyPlanItems,
+                                    initialTab = calendarInitialTab,
+                                    onConsumeInitialTab = { calendarInitialTab = 0 },
+                                    onCreateStudyPlan = viewModel::createStudyPlan,
+                                    onAddStudyPlanDay = viewModel::addStudyPlanDay,
+                                    onToggleStudyPlanItem = viewModel::toggleStudyPlanItem,
+                                    onDeleteStudyPlanItem = viewModel::deleteStudyPlanItem,
+                                    onDeleteStudyPlan = viewModel::deleteStudyPlan
                                 )
                             }
                             composable(SayDestination.COACH.route) {

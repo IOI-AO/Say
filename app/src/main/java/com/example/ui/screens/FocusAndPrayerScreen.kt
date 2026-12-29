@@ -298,7 +298,7 @@ fun FocusAndPrayerScreen(
                                 color = if (p.nameEn == "Dhuhr") SayAmberGold else Color.White
                             )
                             Text(
-                                text = p.time24,
+                                text = p.time12,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 color = if (p.nameEn == "Dhuhr") SayAmberGold else Color(0xFFE2E8F0)

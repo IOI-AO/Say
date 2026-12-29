@@ -202,4 +202,80 @@ class SayCoreUnitTest {
         assertFalse(com.example.update.AppUpdateManager.isRemoteNewer("v2.0.2", installedVersionName = "2.0.3", installedVersionCode = 4))
         assertTrue(com.example.update.AppUpdateManager.isRemoteNewer("v2.0.10", installedVersionName = "2.0.9", installedVersionCode = 10))
     }
+
+    @Test
+    fun `prayer times format in 12 hour arabic notation`() {
+        assertEquals("12:15 ص", com.example.util.DateUtils.formatTime12h(0, 15))
+        assertEquals("5:12 ص", com.example.util.DateUtils.formatTime12h("05:12"))
+        assertEquals("12:04 م", com.example.util.DateUtils.formatTime12h("12:04"))
+        assertEquals("3:18 م", com.example.util.DateUtils.formatTime12h("15:18"))
+
+        val schedule = AsyutPrayerCalculator.calculate("2026-12-20", "asyut")
+        val fajr = schedule.prayers.first { it.nameEn == "Fajr" }
+        val isha = schedule.prayers.first { it.nameEn == "Isha" }
+        assertTrue(fajr.time12.endsWith(" ص"))
+        assertTrue(isha.time12.endsWith(" م"))
+    }
+
+    @Test
+    fun `study plan parser extracts ordered days and details`() {
+        val raw = """
+            اليوم 1: مراجعة الدرس الأول | قراءة وحل
+            يوم 2 - حل أسئلة الفصل
+            3) ملخص عام
+            - اختبار قصير
+            مراجعة نهائية
+        """.trimIndent()
+        val parsed = com.example.domain.StudyPlanParser.parseLinesToDays(raw)
+        assertEquals(5, parsed.size)
+        assertEquals(1, parsed[0].dayNumber)
+        assertEquals("مراجعة الدرس الأول", parsed[0].title)
+        assertEquals("قراءة وحل", parsed[0].details)
+        assertEquals(2, parsed[1].dayNumber)
+        assertEquals("حل أسئلة الفصل", parsed[1].title)
+        assertEquals(3, parsed[2].dayNumber)
+        assertEquals(4, parsed[3].dayNumber)
+        assertEquals(5, parsed[4].dayNumber)
+    }
+
+    @Test
+    fun `ai companion parses single task, multi-day plan, and replies with 12h prayers`() = runTest {
+        val repo = PlaceholderAiRepository()
+        val prayer = AsyutPrayerCalculator.calculate("2026-12-20", "asyut")
+        val snapshot = com.example.ai.UserAnalyticsSnapshot(
+            todayWeightedPercent = 50,
+            criticalCompleted = 0,
+            criticalTotal = 0,
+            exemptCountToday = 0,
+            weeklyProductivityPercent = 60,
+            previousWeekProductivityPercent = 55,
+            totalFocusMinutesThisWeek = 60,
+            gymLogs = emptyList(),
+            recentReflections = emptyList(),
+            sleepDurationLabel = "7 س 0 د",
+            hydrationLabel = "1000 / 2500 مل",
+            stepsLabel = "2000 / 8000",
+            todayTasks = emptyList(),
+            prayerSchedule = prayer
+        )
+
+        val addTaskReply = repo.askCompanion("ضيف مهمة قراءة فصل 30 دقيقة في الضروري", snapshot).getOrThrow()
+        val taskAction = addTaskReply.action as com.example.ai.AiAction.AddDailyTask
+        assertEquals(TaskTier.CRITICAL, taskAction.tier)
+        assertEquals(30, taskAction.targetMinutes)
+        assertTrue(taskAction.title.contains("قراءة فصل"))
+
+        val planPrompt = """
+            ضيف خطة مراجعة الأسبوع
+            اليوم 1: مراجعة الفصل الأول
+            اليوم 2: مراجعة الفصل الثاني
+            اليوم 3: حل امتحان شامل
+        """.trimIndent()
+        val addPlanReply = repo.askCompanion(planPrompt, snapshot).getOrThrow()
+        val planAction = addPlanReply.action as com.example.ai.AiAction.AddMultiDayPlan
+        assertEquals(3, planAction.days.size)
+
+        val prayerReply = repo.askCompanion("مواقيت الصلاة النهارده", snapshot).getOrThrow()
+        assertTrue(prayerReply.text.contains("ص") && prayerReply.text.contains("م"))
+    }
 }

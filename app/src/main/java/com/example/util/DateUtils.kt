@@ -200,15 +200,26 @@ object DateUtils {
 
     fun formatTimestampShort(ms: Long): String {
         val cal = Calendar.getInstance(cairoTimeZone, Locale.US).apply { timeInMillis = ms }
-        val hour24 = cal.get(Calendar.HOUR_OF_DAY)
-        val minute = cal.get(Calendar.MINUTE)
-        val suffix = if (hour24 < 12) "ص" else "م"
+        return formatTime12h(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+    }
+
+    fun formatTime12h(hour24: Int, minute: Int): String {
+        val normalizedH = ((hour24 % 24) + 24) % 24
+        val normalizedM = minute.coerceIn(0, 59)
+        val suffix = if (normalizedH < 12) "ص" else "م"
         val hour12 = when {
-            hour24 == 0 -> 12
-            hour24 > 12 -> hour24 - 12
-            else -> hour24
+            normalizedH == 0 -> 12
+            normalizedH > 12 -> normalizedH - 12
+            else -> normalizedH
         }
-        return String.format(Locale.US, "%d:%02d %s", hour12, minute, suffix)
+        return String.format(Locale.US, "%d:%02d %s", hour12, normalizedM, suffix)
+    }
+
+    fun formatTime12h(time24: String): String {
+        val parts = time24.trim().split(":")
+        val h = parts.getOrNull(0)?.toIntOrNull() ?: return time24
+        val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
+        return formatTime12h(h, m)
     }
 
     fun computeSleepDurationMinutes(bedTime24: String, wakeTime24: String): Int {

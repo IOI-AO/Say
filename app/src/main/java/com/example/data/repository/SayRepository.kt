@@ -11,6 +11,8 @@ import com.example.data.local.GymLogEntity
 import com.example.data.local.SayDao
 import com.example.data.local.ScheduleTemplateEntity
 import com.example.data.local.SleepLogEntity
+import com.example.data.local.StudyPlanEntity
+import com.example.data.local.StudyPlanItemEntity
 import com.example.data.local.SymptomFlag
 import com.example.data.local.TaskCompletionState
 import com.example.data.local.TaskTier
@@ -20,6 +22,7 @@ import com.example.data.local.WeeklyTemplateTaskEntity
 import com.example.domain.AnalyticsCalculator
 import com.example.domain.CompiledScheduleBlueprint
 import com.example.domain.ExerciseNormalizer
+import com.example.domain.PlanDayDraft
 import com.example.domain.ScheduleCompiler
 import com.example.domain.StarterProfile
 import com.example.util.DateUtils
@@ -62,6 +65,10 @@ class SayRepository(private val dao: SayDao) {
     fun observeRecentFocusSessions(): Flow<List<FocusSessionEntity>> = dao.observeRecentFocusSessions()
     fun observeAiMessages(): Flow<List<AiMessageEntity>> = dao.observeAiMessages()
     fun observeAllWalkSessions(): Flow<List<WalkSessionEntity>> = dao.observeAllWalkSessions()
+    fun observeAllStudyPlans(): Flow<List<StudyPlanEntity>> = dao.observeAllStudyPlans()
+    fun observeAllStudyPlanItems(): Flow<List<StudyPlanItemEntity>> = dao.observeAllStudyPlanItems()
+    fun observeStudyPlanItemsForDate(dateIso: String): Flow<List<StudyPlanItemEntity>> =
+        dao.observeStudyPlanItemsForDate(dateIso)
 
     fun observeDateRangeStats(dates: List<String>): Flow<Map<String, DailyOverviewStats>> {
         val today = DateUtils.todayIso()
@@ -534,6 +541,70 @@ class SayRepository(private val dao: SayDao) {
         return root.toString(2)
     }
 
+    // Multi-Day Study / Revision Plans
+    suspend fun createStudyPlan(
+        title: String,
+        startDateIso: String,
+        notes: String = "",
+        days: List<PlanDayDraft>
+    ): Long {
+        val cleanTitle = title.trim().ifBlank { "خطة مراجعة جديدة" }
+        val planId = dao.insertStudyPlan(
+            StudyPlanEntity(
+                title = cleanTitle,
+                startDateIso = startDateIso,
+                notes = notes.trim()
+            )
+        )
+        if (days.isNotEmpty()) {
+            val entities = days.mapIndexed { idx, draft ->
+                val dayNum = if (draft.dayNumber > 0) draft.dayNumber else idx + 1
+                StudyPlanItemEntity(
+                    planId = planId,
+                    dayNumber = dayNum,
+                    dateIso = DateUtils.shiftDate(startDateIso, dayNum - 1),
+                    title = draft.title.trim(),
+                    details = draft.details.trim(),
+                    isCompleted = false
+                )
+            }
+            dao.insertStudyPlanItems(entities)
+        }
+        return planId
+    }
+
+    suspend fun addStudyPlanDayItem(
+        plan: StudyPlanEntity,
+        dayNumber: Int,
+        title: String,
+        details: String = ""
+    ) {
+        val safeDay = dayNumber.coerceAtLeast(1)
+        dao.insertStudyPlanItem(
+            StudyPlanItemEntity(
+                planId = plan.id,
+                dayNumber = safeDay,
+                dateIso = DateUtils.shiftDate(plan.startDateIso, safeDay - 1),
+                title = title.trim(),
+                details = details.trim(),
+                isCompleted = false
+            )
+        )
+    }
+
+    suspend fun toggleStudyPlanItem(item: StudyPlanItemEntity) {
+        dao.updateStudyPlanItem(item.copy(isCompleted = !item.isCompleted))
+    }
+
+    suspend fun deleteStudyPlanItem(itemId: Long) {
+        dao.deleteStudyPlanItemById(itemId)
+    }
+
+    suspend fun deleteStudyPlan(planId: Long) {
+        dao.deleteStudyPlanItemsByPlanId(planId)
+        dao.deleteStudyPlanById(planId)
+    }
+
     suspend fun wipeAllData() {
         dao.wipeAllTasks()
         dao.wipeAllEvents()
@@ -542,6 +613,8 @@ class SayRepository(private val dao: SayDao) {
         dao.wipeAllReflections()
         dao.wipeAllFocusSessions()
         dao.wipeAllWalkSessions()
+        dao.wipeAllStudyPlanItems()
+        dao.wipeAllStudyPlans()
         dao.clearAiMessages()
         dao.clearTemplateTasks()
         dao.wipeAllTemplates()

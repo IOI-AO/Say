@@ -66,7 +66,7 @@ object SayNotificationScheduler {
                 id = 101,
                 channelId = CHANNEL_PRAYERS,
                 title = "صلاة الفجر — ${prayer.cityLabel}",
-                body = "أذان الفجر الساعة ${prayer.fajr.time24}. ابدأ يومك بطاقة وبركة.",
+                body = "أذان الفجر الساعة ${prayer.fajr.time12}. ابدأ يومك بطاقة وبركة.",
                 hour = fajrH,
                 minute = fajrM,
                 activeDaysIso = setOf(1, 2, 3, 4, 5, 6, 7)
@@ -75,7 +75,7 @@ object SayNotificationScheduler {
                 id = 103,
                 channelId = CHANNEL_PRAYERS,
                 title = "صلاة الظهر وقفل التركيز — ${prayer.cityLabel}",
-                body = "أذان الظهر الساعة ${prayer.dhuhr.time24}. تم تفعيل التذكير بوقت الصلاة.",
+                body = "أذان الظهر الساعة ${prayer.dhuhr.time12}. تم تفعيل التذكير بوقت الصلاة.",
                 hour = dhuhrH,
                 minute = dhuhrM,
                 activeDaysIso = setOf(1, 2, 3, 4, 5, 6, 7),
@@ -85,7 +85,7 @@ object SayNotificationScheduler {
                 id = 109,
                 channelId = CHANNEL_PRAYERS,
                 title = "صلاة العصر — ${prayer.cityLabel}",
-                body = "أذان العصر الساعة ${asr.time24}.",
+                body = "أذان العصر الساعة ${asr.time12}.",
                 hour = asr.minutesFromMidnight / 60,
                 minute = asr.minutesFromMidnight % 60,
                 activeDaysIso = setOf(1, 2, 3, 4, 5, 6, 7)
@@ -94,7 +94,7 @@ object SayNotificationScheduler {
                 id = 110,
                 channelId = CHANNEL_PRAYERS,
                 title = "صلاة المغرب — ${prayer.cityLabel}",
-                body = "أذان المغرب الساعة ${maghrib.time24}.",
+                body = "أذان المغرب الساعة ${maghrib.time12}.",
                 hour = maghrib.minutesFromMidnight / 60,
                 minute = maghrib.minutesFromMidnight % 60,
                 activeDaysIso = setOf(1, 2, 3, 4, 5, 6, 7)
@@ -103,7 +103,7 @@ object SayNotificationScheduler {
                 id = 111,
                 channelId = CHANNEL_PRAYERS,
                 title = "صلاة العشاء — ${prayer.cityLabel}",
-                body = "أذان العشاء الساعة ${isha.time24}.",
+                body = "أذان العشاء الساعة ${isha.time12}.",
                 hour = isha.minutesFromMidnight / 60,
                 minute = isha.minutesFromMidnight % 60,
                 activeDaysIso = setOf(1, 2, 3, 4, 5, 6, 7)
